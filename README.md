@@ -11,13 +11,21 @@ Sistema completo de gestão comercial desenvolvido para lojas de varejo e atacad
 - **Relatórios e Indicadores:** visão gerencial de faturamento, desempenho por loja e movimentação diária.
 - **Assistente Operacional:** atalhos rápidos (`Ctrl/⌘ + K`) e assistente integrado para consultas do dia a dia.
 
-## Arquitetura (para avaliação técnica)
+## Arquitetura e Engenharia (Currículo)
 
-Projeto estruturado em **monorepo** com separação clara entre front-end, API e biblioteca de componentes:
+Projeto estruturado como **monorepo** gerenciado com **pnpm workspaces** e **Turborepo**, separando aplicação web, API REST e biblioteca de componentes:
 
-- `apps/web` — Aplicação web em **Next.js** e **React** com modo claro/escuro e interface responsiva.
-- `apps/api` — API em **TypeScript / Node.js** para catálogo, busca, precificação e persistência.
-- `packages/ui` — Biblioteca própria de componentes reutilizáveis e tokens visuais.
+- **`apps/web` (Front-end):**
+  - **Next.js (App Router) + React + TypeScript** com suporte a tema claro/escuro e interface responsiva.
+  - Integração com módulos operacionais, paleta de comandos (`Ctrl/⌘ + K`) e scripts de build para hospedagem.
+- **`apps/api` (Back-end):**
+  - **Node.js + TypeScript** com arquitetura em camadas (*routes*, *middleware*, *repositories*, *search*, *pricing*).
+  - Autenticação via **Bearer Token**, busca e precificação de catálogo, registro de demanda perdida e suporte a **Firebase Realtime Database** com fallback *in-memory* para testes.
+  - Suíte de testes automatizados (`apps/api/tests/api.test.ts`) e containerização com **Docker**.
+- **`packages/ui` (Design System):**
+  - Biblioteca compartilhada de componentes reutilizáveis, tokens visuais e hooks customizados.
+- **Qualidade de Código:**
+  - Padronização com **ESLint**, **Prettier** e **TypeScript** estrito em todo o monorepo.
 
 ## Como executar localmente
 
