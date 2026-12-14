@@ -20,8 +20,8 @@
     const normalizar = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const formatoPreco = p => p === null || p === undefined ? 'A consultar' : brl(p);
-    const podeConsultar = () => Boolean(usuarioAtual && podeVer('2') && lojaAtual !== '3');
-    const podeEditar = () => podeConsultar() && lojaAtual === '2';
+    const podeConsultar = () => Boolean(usuarioAtual && typeof CalvinAcessos !== 'undefined' && (CalvinAcessos.podeUsarAssistentePecas ? CalvinAcessos.podeUsarAssistentePecas() : CalvinAcessos.podeUsarCaramelo()) && podeVer(lojaAtual) && lojaAtual !== '3');
+    const podeEditar = () => podeConsultar() && CalvinAcessos.podeEditarEstoque() && lojaAtual === '2';
     const nomeLoja = loja => loja === '2' ? 'Atacado' : 'Shopping';
     const produtosDaLoja = loja => Object.entries(cacheProdutos).filter(([, p]) => lojaDoProduto(p) === loja);
     let sessao = '';

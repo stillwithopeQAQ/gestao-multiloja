@@ -41,6 +41,10 @@ export type CashOperationsData = {
   conferencia: { pix: number; cartao: number }
   fechada: { contado: number; esperado: number; divergencia: number; quando: string } | null
   movimentos: { hora: string; txt: string; valor: number; saldo: number }[]
+  podeFiado?: boolean
+  podeCancelarVenda?: boolean
+  podeReabrirCaixa?: boolean
+  podeVerHistorico?: boolean
 }
 
 type SaleAction = "recibo" | "desfazer" | "devolver"
@@ -92,6 +96,7 @@ function CashStatement({ cash, api, canReturn }: {
 }) {
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("todas")
   const [page, setPage] = useState(0)
+  const visibleFilters = filters.filter(item => item.id !== "fiado" || cash.podeFiado)
   const filtered = cash.lancamentos.filter(item => filter === "todas" || (
     filter === "saida" ? item.valor < 0 || item.tipo === "despesa" || item.tipo === "devolucao" && !item.troca : item.tipo === filter
   ))
@@ -103,7 +108,7 @@ function CashStatement({ cash, api, canReturn }: {
     <CashHeading title="Movimentações do turno"><span className="text-sm text-muted-foreground">{cash.dia}</span></CashHeading>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div role="group" aria-label="Filtrar movimentações" className="inline-flex max-w-full flex-wrap gap-1 rounded-3xl border bg-card p-1">
-        {filters.map(item => <Button key={item.id} size="sm" className="rounded-full" variant={filter === item.id ? "default" : "ghost"}
+        {visibleFilters.map(item => <Button key={item.id} size="sm" className="rounded-full" variant={filter === item.id ? "default" : "ghost"}
           aria-pressed={filter === item.id} onClick={() => { setFilter(item.id); setPage(0) }}>{item.label}</Button>)}
       </div>
       <span className="text-sm text-muted-foreground" aria-live="polite">{filtered.length} {filtered.length === 1 ? "movimentação" : "movimentações"}</span>
@@ -137,7 +142,7 @@ function CashStatement({ cash, api, canReturn }: {
               <Button size="sm" variant="outline" onClick={() => api.acaoVendaCaixa(sale, "recibo")}>Recibo</Button>
               {cash.estado !== "fechado" && <>
                 {canReturn && !!item.itens?.length && <Button size="sm" variant="outline" onClick={() => api.acaoVendaCaixa(sale, "devolver")}>Registrar devolução</Button>}
-                <Button size="sm" variant="ghost" onClick={() => api.acaoVendaCaixa(sale, "desfazer")}>Desfazer venda</Button>
+                {cash.podeCancelarVenda !== false && <Button size="sm" variant="ghost" onClick={() => api.acaoVendaCaixa(sale, "desfazer")}>Desfazer venda</Button>}
               </>}
             </div>}
           </div>
@@ -211,9 +216,9 @@ function GuidedClose({ cash, api, counted, setCounted, amount, difference, openC
         <CloseAmount label="Dinheiro contado" value={cash.fechada.contado} />
       </dl>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => api.caixa("reabrir")}>Reabrir caixa</Button>
+        {cash.podeReabrirCaixa !== false && <Button size="sm" variant="outline" onClick={() => api.caixa("reabrir")}>Reabrir caixa</Button>}
         <Button size="sm" variant="outline" onClick={() => api.caixa("comprovante")}>Prévia do comprovante</Button>
-        <Button size="sm" variant="outline" onClick={() => api.caixa("compartilhar")}>Enviar ao Calvin</Button>
+        {cash.podeVerHistorico !== false && <Button size="sm" variant="outline" onClick={() => api.caixa("compartilhar")}>Enviar ao Calvin</Button>}
       </div>
     </div> : cash.estado !== "aberto" ? <div className={cn(surface, "grid justify-items-start gap-3")}>
       <p className="text-sm text-muted-foreground">Abra o caixa para iniciar o turno.</p><Button onClick={openCash}>Abrir caixa</Button>
@@ -273,7 +278,7 @@ function GuidedClose({ cash, api, counted, setCounted, amount, difference, openC
       </form>
     </>}
     <DrawerStatement cash={cash} />
-    <Button className="justify-self-start" variant="ghost" onClick={() => api.caixa("fechar")}>Ver fechamentos anteriores</Button>
+    {cash.podeVerHistorico !== false && <Button className="justify-self-start" variant="ghost" onClick={() => api.caixa("fechar")}>Ver fechamentos anteriores</Button>}
   </section>
 }
 

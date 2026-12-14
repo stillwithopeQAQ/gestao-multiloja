@@ -52,6 +52,10 @@ type Stock = { consulta: string; loja: string; grupo: string; total: number; vaz
 type Cash = CalvinDailyCash & CashOperationsData & {
   aba: string; abas: Entry[]; lojas: { id: string; name: string }[]; abertura: string
   vendasSemFiado: number; qtdVendasSemFiado: number; fiadoRecebido: number
+  podeFiado?: boolean; podeFiadoPosto?: boolean; somenteCaixaBasico?: boolean
+  podeCancelarVenda?: boolean; podeReabrirCaixa?: boolean; podeVerHistorico?: boolean
+  podeRetiradaDespesa?: boolean; exigeOperadorPosto?: boolean
+  operadorVerificado?: { login: string; uid: string } | null
 }
 type Snapshot = {
   usuario: string; foto: string; loja: string; modulo: string; rotulo: string; modulos: Entry[]
@@ -106,10 +110,12 @@ function CashStatus({ cash }: { cash: Cash }) {
 
 function DailyOverview({ cash }: { cash: Cash }) {
   const metrics: { label: string; amount: number; detail?: string }[] = [
-    { label: cash.lojaId === "2" ? "Vendas sem fiado" : "Vendas de hoje", amount: cash.vendasSemFiado, detail: `${cash.qtdVendasSemFiado} ${cash.qtdVendasSemFiado === 1 ? "venda" : "vendas"}` },
-    { label: "Despesas", amount: cash.saidas },
+    { label: cash.lojaId === "2" && cash.podeFiado ? "Vendas sem fiado" : "Vendas do turno", amount: cash.vendasSemFiado, detail: `${cash.qtdVendasSemFiado} ${cash.qtdVendasSemFiado === 1 ? "venda" : "vendas"}` },
   ]
-  if (cash.lojaId === "2") metrics.push(
+  if (cash.podeRetiradaDespesa !== false) {
+    metrics.push({ label: "Despesas", amount: cash.saidas })
+  }
+  if (cash.lojaId === "2" && cash.podeFiado) metrics.push(
     { label: "Fiado recebido", amount: cash.fiadoRecebido },
     { label: "Vendas no fiado", amount: cash.pagamentos.fiado },
   )
@@ -145,8 +151,23 @@ function CashSummary({ cash, api, onOpen, canReturn, user }: {
   const turnKey = JSON.stringify([user, cash.lojaId, cash.dia])
   const action = cash.estado === "nao_aberto" ? "Abrir caixa" : cash.estado === "aberto" ? "Conferir gaveta" : "Ver fechamento"
   const latest = cash.lancamentos[0]
+  const walletActions: CalvinWalletAction[] | undefined = cash.somenteCaixaBasico
+    ? ["venda"]
+    : cash.exigeOperadorPosto
+      ? ["venda", "estoque"]
+      : canReturn ? undefined : ["venda", "estoque", "despesa"]
   return (
     <section className="calvin-cash-view mx-auto grid w-full max-w-3xl min-w-0 gap-6" aria-label="Caixa da loja">
+      {cash.exigeOperadorPosto && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm">
+          <div>
+            <strong>PC compartilhado · escolha do operador por ação</strong>
+            <p className="text-xs text-muted-foreground">
+              Nenhum operador fica fixo na sessão. Ao confirmar caixa, fiado ou estoque, toque em quem está operando (1 clique, sem senha/PIN). Relatórios e faturamento bloqueados.
+            </p>
+          </div>
+        </div>
+      )}
       <div className="calvin-cash-navigation flex min-w-0 justify-center">
         <FluidTabs label="Etapas do caixa" active={cash.aba} onChange={id => api.caixa(id)} tabs={cash.abas.map(item => {
           const Icon = cashIcons[item.id as keyof typeof cashIcons] ?? Wallet
@@ -155,10 +176,10 @@ function CashSummary({ cash, api, onOpen, canReturn, user }: {
       </div>
       {cash.aba === "inicio" && <div className="mx-auto grid w-full max-w-xl gap-4">
         <CalvinWallet shops={cash.lojas} shopId={cash.lojaId} cash={cash} onShopChange={api.escolherLojaCaixa} onAction={api.atalhoCaixa}
-          status={<CashStatus cash={cash} />} availableActions={canReturn ? undefined : ["venda", "estoque", "despesa"]} />
+          status={<CashStatus cash={cash} />} availableActions={walletActions} />
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => cash.estado === "nao_aberto" ? onOpen() : api.caixa("fechamento")}>{action}</Button>
-          {cash.lojaId === "2" && cash.estado !== "fechado" && <Button variant="outline" onClick={() => api.caixa("receber")}>Receber fiado</Button>}
+          {cash.podeFiado && (cash.lojaId === "2" || cash.exigeOperadorPosto) && cash.estado !== "fechado" && <Button variant="outline" onClick={() => api.caixa("receber")}>Receber fiado</Button>}
           {latest?.hora && <span className="text-xs text-muted-foreground sm:ml-auto">Último movimento às {latest.hora}</span>}
         </div>
       </div>}
@@ -314,7 +335,7 @@ export function SystemWorkspace() {
   const { resolvedTheme, setTheme } = useTheme()
   const api = frame?.api
   const otherShop = state?.lojaAlternativa
-  const home = state?.modulos.find(item => item.id === "painel" || item.id === "inicioChopp")
+  const home = state?.modulos.find(item => item.id === "painel" || item.id === "inicioChopp") ?? state?.modulos[0]
   const stock = state?.estoque
   const pages = Math.max(1, Math.ceil((stock?.total ?? 0) / pageSize))
   const currentPage = Math.min(page, pages - 1)
@@ -485,7 +506,7 @@ export function SystemWorkspace() {
               {demonstracao && <Badge variant="outline">Demonstração</Badge>}
             </div>
           </header>
-          {demonstracao && !state?.usuario && <p className="shrink-0 px-2 text-sm text-muted-foreground">Acesso de teste com usuário <strong>davi</strong> e senha <strong>102030</strong>.</p>}
+          {demonstracao && !state?.usuario && <p className="shrink-0 px-2 text-sm text-muted-foreground">Ambiente local de homologação e demonstração.</p>}
           {state?.usuario && api && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-2 sm:gap-4 sm:p-4">
               <div className="flex min-w-0 items-center gap-4">

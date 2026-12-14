@@ -37,6 +37,9 @@ export type CalvinDailyCash = {
   }
   devolucoes: number
   movimentos: { hora: string; txt: string; valor: number; saldo: number }[]
+  podeFiado?: boolean
+  somenteCaixaBasico?: boolean
+  podeRetiradaDespesa?: boolean
 }
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
@@ -56,34 +59,46 @@ function ValoresCaixa({ linhas }: { linhas: { label: string; value: number | und
 
 function DailyCashDetails({ cash }: { cash: CalvinDailyCash }) {
   const d = cash.detalhes
+  const podeFiado = cash.podeFiado !== false && !cash.somenteCaixaBasico
+  const podeDesp = cash.podeRetiradaDespesa !== false && !cash.somenteCaixaBasico
   const totals = [
-    { label: cash.qtdVendas === undefined ? "Vendas do dia" : "Vendas do dia (" + cash.qtdVendas + ")", value: cash.vendas },
-    { label: "Vendas sem fiado", value: cash.vendasSemFiado },
-    { label: "Vendas no fiado", value: cash.pagamentos.fiado },
-    { label: "Fiado recebido", value: cash.fiadoRecebido },
-    { label: "Frete recebido", value: d?.freteRecebido },
-    { label: "Frete repassado", value: d?.freteRepassado },
-    { label: "Total recebido no dia", value: cash.entradas },
-    { label: d ? "Despesas (" + d.despesasQtd + ")" : "Despesas", value: cash.saidas },
-    { label: "Devoluções", value: cash.devolucoes },
+    { label: cash.qtdVendas === undefined ? "Vendas do turno" : "Vendas do turno (" + cash.qtdVendas + ")", value: cash.vendas },
+    ...(podeFiado ? [
+      { label: "Vendas sem fiado", value: cash.vendasSemFiado },
+      { label: "Vendas no fiado", value: cash.pagamentos.fiado },
+      { label: "Fiado recebido", value: cash.fiadoRecebido },
+    ] : []),
+    ...(podeDesp ? [
+      { label: "Frete recebido", value: d?.freteRecebido },
+      { label: "Frete repassado", value: d?.freteRepassado },
+    ] : []),
+    { label: "Total recebido no turno", value: cash.entradas },
+    ...(podeDesp ? [
+      { label: d ? "Despesas (" + d.despesasQtd + ")" : "Despesas", value: cash.saidas },
+      { label: "Devoluções", value: cash.devolucoes },
+    ] : []),
   ]
   const payments = [
     { label: "Dinheiro", value: cash.pagamentos.dinheiro },
     { label: "Pix", value: cash.pagamentos.pix },
     { label: "Crédito", value: cash.pagamentos.credito },
     { label: "Débito", value: cash.pagamentos.debito },
-    { label: "Vale", value: cash.pagamentos.vale },
-    { label: "Fiado", value: cash.pagamentos.fiado },
+    ...(podeFiado ? [
+      { label: "Vale", value: cash.pagamentos.vale },
+      { label: "Fiado", value: cash.pagamentos.fiado },
+    ] : []),
   ]
   const gaveta = [
     { label: "Troco inicial", value: d?.trocoInicial },
     { label: "Vendas em dinheiro", value: d?.vendasDinheiro },
-    { label: "Fiado recebido em dinheiro", value: d?.fiadoPorForma.dinheiro },
-    { label: "Frete recebido em dinheiro", value: d?.fretePorForma.dinheiro },
-    { label: "Diferença de trocas em dinheiro", value: d?.diferencaTrocas },
-    { label: "Devolvido em dinheiro", value: d?.devolvidoDinheiro },
-    { label: "Despesas", value: cash.saidas },
-    { label: "Repasse de frete", value: d?.freteRepassado },
+    ...(podeFiado ? [{ label: "Fiado recebido em dinheiro", value: d?.fiadoPorForma.dinheiro }] : []),
+    ...(podeDesp ? [
+      { label: "Frete recebido em dinheiro", value: d?.fretePorForma.dinheiro },
+      { label: "Diferença de trocas em dinheiro", value: d?.diferencaTrocas },
+      { label: "Devolvido em dinheiro", value: d?.devolvidoDinheiro },
+      { label: "Despesas", value: cash.saidas },
+      { label: "Repasse de frete", value: d?.freteRepassado },
+    ] : []),
     { label: "Dinheiro esperado na gaveta", value: cash.saldo },
   ]
 
@@ -148,8 +163,11 @@ function DailyCashDetails({ cash }: { cash: CalvinDailyCash }) {
               <h4 className="mb-3 text-xs font-semibold">Vendas por forma</h4>
               <ValoresCaixa linhas={payments} />
             </div>
-            {d && <div className="min-w-0 space-y-4">
-              {([["Fiado recebido", d.fiadoPorForma], ["Frete recebido", d.fretePorForma]] as const).map(([titulo, valores]) => (
+            {d && (podeFiado || podeDesp) && <div className="min-w-0 space-y-4">
+              {([
+                ...(podeFiado ? [["Fiado recebido", d.fiadoPorForma] as const] : []),
+                ...(podeDesp ? [["Frete recebido", d.fretePorForma] as const] : []),
+              ]).map(([titulo, valores]) => (
                 <div key={titulo}>
                   <h4 className="mb-3 text-xs font-semibold">{titulo}</h4>
                   <ValoresCaixa linhas={[

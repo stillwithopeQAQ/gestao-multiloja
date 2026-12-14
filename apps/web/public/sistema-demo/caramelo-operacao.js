@@ -8,7 +8,7 @@ window.iniciarCarameloOperacao = ({ dialogo, mensagem, botao, acoes, tabela, sel
     const numeros = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5 };
     const dataBR = ts => new Date(ts).toLocaleDateString('pt-BR');
     const chave = () => usuarioAtual + ':' + lojaAtual;
-    const autorizado = loja => Boolean(usuarioAtual && ['1', '2'].includes(loja) && podeVer(loja));
+    const autorizado = loja => Boolean(usuarioAtual && typeof CalvinAcessos !== 'undefined' && CalvinAcessos.podeUsarCaramelo() && ['1', '2'].includes(loja) && podeVer(loja));
     const ativo = sessao => dialogo.open && sessao === chave() && autorizado(lojaAtual);
     const ref = loja => db.ref('caramelo_equipe/' + loja);
     const ler = async loja => (await ref(loja).once('value')).val() || {};

@@ -10,12 +10,19 @@
         estoqueChopp: 'Estoque · Chopp', vendasChopp: 'Vender · Chopp',
         vendasFeitasChopp: 'Vendas feitas · Chopp', clientesChopp: 'Clientes · Chopp',
     };
-    const etapasCaixa = [
+    const todasEtapasCaixa = [
         { id: 'inicio', label: 'Caixa' }, { id: 'extrato', label: 'Extrato' },
         { id: 'vender', label: 'Venda' },
         { id: 'despesas', label: 'Despesas' }, { id: 'fechamento', label: 'Fechamento' },
         { id: 'fechar', label: 'Histórico' },
     ];
+    function etapasCaixaPermitidas() {
+        return todasEtapasCaixa.filter(a => {
+            if (a.id === 'despesas') return CalvinAcessos.podeRetiradaDespesa();
+            if (a.id === 'fechar') return CalvinAcessos.podeVerHistoricoFechamentos();
+            return true;
+        });
+    }
     const dialogo = porId('assistentePecas');
     const idioma = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' });
     try {
@@ -139,36 +146,54 @@
         ler() {
             const modulo = moduloAtual();
             const autenticado = Boolean(usuarioAtual);
-            const lojas = autenticado && (lojaAtual === '1' || lojaAtual === '2') ? lojasCaixa() : [];
-            const caixa = autenticado && lojaAtual !== '3' && podeAba('caixa') && ['caixa', 'painel'].includes(modulo) ? dadosDoDia() : null;
+            const semLoja = autenticado && CalvinAcessos.semEscopoLoja();
+            const lojas = autenticado && !semLoja && (lojaAtual === '1' || lojaAtual === '2') ? lojasCaixa() : [];
+            const caixa = autenticado && !semLoja && lojaAtual !== '3' && podeAba('caixa') && ['caixa', 'painel'].includes(modulo) ? dadosDoDia() : null;
             const estado = caixa ? estadoCaixa() : null;
-            const estoque = autenticado && modulo === 'estoque' && !porId('estoqueLista').hidden;
+            const estoque = autenticado && !semLoja && podeAba('estoque') && modulo === 'estoque' && !porId('estoqueLista').hidden;
             const tabela = estoque ? document.querySelector('#tabelaProdutos:not([hidden]), #tabelaProdutosAmbas:not([hidden])') : null;
+            const podeFiado = CalvinAcessos.podeFiadoDireto();
+            const podeFiadoPosto = CalvinAcessos.podeFiadoNoPostoAtacado(lojaAtual);
+            const opPosto = CalvinAcessos.operadorPostoAtual();
             return {
                 usuario: usuarioAtual || '',
                 foto: porId('usuarioAvatar')?.querySelector('img')?.getAttribute('src') || '',
-                loja: autenticado ? NOME_LOJA[lojaAtual] : '',
+                loja: autenticado ? (semLoja ? 'Sem loja vinculada' : (NOME_LOJA[lojaAtual] || '')) : '',
                 lojaAlternativa: lojas.find(loja => loja.id !== lojaAtual) || null,
-                modulo, rotulo: nomes[modulo] || 'Sistema completo',
-                modulos: autenticado ? modulos() : [],
+                modulo, rotulo: semLoja ? 'Aguardando vínculo de loja' : (nomes[modulo] || 'Sistema completo'),
+                modulos: autenticado && !semLoja ? modulos() : [],
                 escuro: temaAtual() === 'dark',
-                assistente: Boolean(autenticado && podeVer('2') && lojaAtual !== '3'),
+                assistente: Boolean(autenticado && !semLoja && CalvinAcessos.podeUsarCaramelo() && podeVer('2') && lojaAtual !== '3'),
                 chatAberto: Boolean(dialogo?.open),
                 chatMinimizado: porId('assistenteLancarRotulo')?.dataset.minimizado === 'true',
                 chatOcupado: dialogo?.getAttribute('aria-busy') === 'true',
                 caixa: caixa ? {
-                    saldo: caixa.esperado, entradas: caixa.recebidoTotal, saidas: caixa.despesasTotal,
+                    saldo: caixa.esperado, entradas: caixa.recebidoTotal, saidas: CalvinAcessos.podeRetiradaDespesa() ? caixa.despesasTotal : 0,
                     vendas: caixa.totalVendas, qtdVendas: caixa.qtdVendas,
-                    vendasSemFiado: arred(caixa.totalVendas - (caixa.porTipo.fiado || 0)), qtdVendasSemFiado: caixa.qtdVendasSemFiado,
-                    fiadoRecebido: caixa.fiadoRecebido,
-                    estado: estado.estado, aba: cxVista, abas: etapasCaixa,
+                    vendasSemFiado: arred(caixa.totalVendas - (podeFiado ? (caixa.porTipo.fiado || 0) : 0)), qtdVendasSemFiado: caixa.qtdVendasSemFiado,
+                    fiadoRecebido: podeFiado ? caixa.fiadoRecebido : 0,
+                    podeFiado,
+                    podeFiadoPosto,
+                    somenteCaixaBasico: CalvinAcessos.ehCaixaBasico(),
+                    podeCancelarVenda: CalvinAcessos.podeCancelarVenda(),
+                    podeReabrirCaixa: CalvinAcessos.podeReabrirCaixa(),
+                    podeVerHistorico: CalvinAcessos.podeVerHistoricoFechamentos(),
+                    podeRetiradaDespesa: CalvinAcessos.podeRetiradaDespesa(),
+                    exigeOperadorPosto: CalvinAcessos.ehPosto(),
+                    operadorVerificado: opPosto ? { login: opPosto.nome, uid: opPosto.id } : null,
+                    estado: estado.estado, aba: cxVista, abas: etapasCaixaPermitidas(),
                     lojaId: lojaAtual, lojas, dia: caixa.hoje,
-                    pagamentos: caixa.porTipo, devolucoes: caixa.devolvido,
+                    pagamentos: podeFiado ? caixa.porTipo : { dinheiro: caixa.porTipo.dinheiro || 0, pix: caixa.porTipo.pix || 0, credito: caixa.porTipo.credito || 0, debito: caixa.porTipo.debito || 0, fiado: 0 },
+                    devolucoes: podeAba('devolucoes') ? caixa.devolvido : 0,
                     detalhes: {
                         trocoInicial: caixa.trocoInicial, vendasDinheiro: caixa.porTipo.dinheiro || 0,
-                        despesasQtd: caixa.despesas.length, devolvidoDinheiro: caixa.devolvidoDinheiro,
-                        diferencaTrocas: caixa.difTrocaDinheiro, freteRecebido: caixa.freteRecebido, freteRepassado: caixa.freteRepassado,
-                        fretePorForma: caixa.fretePorForma, fiadoPorForma: caixa.fiadoPorForma,
+                        despesasQtd: CalvinAcessos.podeRetiradaDespesa() ? caixa.despesas.length : 0,
+                        devolvidoDinheiro: podeAba('devolucoes') ? caixa.devolvidoDinheiro : 0,
+                        diferencaTrocas: podeAba('devolucoes') ? caixa.difTrocaDinheiro : 0,
+                        freteRecebido: podeAba('entregas') ? caixa.freteRecebido : 0,
+                        freteRepassado: podeAba('entregas') ? caixa.freteRepassado : 0,
+                        fretePorForma: podeAba('entregas') ? caixa.fretePorForma : { dinheiro: 0, pix: 0, credito: 0 },
+                        fiadoPorForma: podeFiado ? caixa.fiadoPorForma : { dinheiro: 0, pix: 0, credito: 0 },
                     },
                     movimentos: extratoGaveta(caixa.hoje).linhas,
                     abertura: estado.ab?.data ? hhmm(estado.ab.data) : '',
@@ -179,11 +204,11 @@
                     pendentes: modulo === 'caixa' ? vendasGuardadasDaLoja().length + opsDaLoja().length + pendenciasDevolucaoDaLoja() : 0,
                     lancamentos: modulo === 'caixa' ? movimentosCaixa(caixa) : [],
                     conferencia: {
-                        pix: arred((caixa.porTipo.pix || 0) + caixa.fiadoPorForma.pix + caixa.fretePorForma.pix),
-                        cartao: arred((caixa.porTipo.credito || 0) + (caixa.porTipo.debito || 0) + caixa.fiadoPorForma.credito + caixa.fretePorForma.credito),
+                        pix: arred((caixa.porTipo.pix || 0) + (caixa.fiadoPorForma.pix || 0) + (caixa.fretePorForma.pix || 0)),
+                        cartao: arred((caixa.porTipo.credito || 0) + (caixa.porTipo.debito || 0) + (caixa.fiadoPorForma.credito || 0) + (caixa.fretePorForma.credito || 0)),
                     },
                 } : null,
-                relatorio: autenticado && modulo === 'relatorios' ? { periodo: relPeriodo, escopo: relEscopo, pontos: pontosRelatorio() } : null,
+                relatorio: autenticado && !semLoja && podeAba('relatorios') && modulo === 'relatorios' ? { periodo: relPeriodo, escopo: relEscopo, pontos: pontosRelatorio() } : null,
                 estoque: estoque ? {
                     consulta: porId('buscaProduto').value,
                     grupo: porId('tituloProdutos').textContent,
@@ -230,7 +255,7 @@
                 ir('estoque');
                 esIr('cadastro', 1);
             }
-            if (id === 'despesa') {
+            if (id === 'despesa' && CalvinAcessos.podeRetiradaDespesa()) {
                 if (moduloAtual() !== 'caixa') ir('caixa');
                 cxIr('despesas');
                 porId('despesaDescricao').focus();
@@ -245,12 +270,12 @@
                 if (Number.isFinite(valor) && valor >= 0) { porId('trocoInicial').value = String(valor); void abrirCaixa(); }
                 else porId('trocoInicial').focus();
             } else if (id === 'fechamento') cxIr('fechamento');
-            else if (id === 'receber' && lojaAtual === '2') void receberFiadoCaixa();
+            else if (id === 'receber' && CalvinAcessos.podeFiadoDireto()) void receberFiadoCaixa();
             else if (id === 'enviar') { enviarTudoAgora(); void retomarDevolucoesPendentes(); }
             else if (id === 'comprovante') void preverFechamento();
             else if (id === 'compartilhar') void enviarFechamentoCalvin();
-            else if (id === 'reabrir') void reabrirCaixa();
-            else if (etapasCaixa.some(aba => aba.id === id)) cxIr(id, 1);
+            else if (id === 'reabrir' && CalvinAcessos.podeReabrirCaixa()) void reabrirCaixa();
+            else if (etapasCaixaPermitidas().some(aba => aba.id === id)) cxIr(id, 1);
             notificar();
         },
         async fecharTurno(loja, dia, valor, obs, esperado) {
@@ -271,7 +296,7 @@
             const venda = cacheVendas[id];
             if (!caixaPodeOperar() || venda?.loja !== lojaAtual || !(venda.data || '').startsWith(hojeStr()) || !ativa(venda)) return;
             if (acao === 'recibo') void reciboVenda(id);
-            if (acao === 'desfazer') void desfazerVenda(id);
+            if (acao === 'desfazer' && CalvinAcessos.podeCancelarVenda()) void desfazerVenda(id);
             if (acao === 'devolver' && podeAba('devolucoes') && Array.isArray(venda.itens) && venda.itens.length && !caixaFechadoAviso()) {
                 ir('devolucoes');
                 dvIniciar('devolucao');
@@ -304,6 +329,7 @@
             });
         },
         abrirAssistente(atalho) {
+            if (!CalvinAcessos.podeUsarCaramelo()) return;
             if (!dialogo?.open) porId('abrirAssistentePecas')?.click();
             if (dialogo?.open && atalho) porId(atalho)?.click();
             notificar();
@@ -360,6 +386,7 @@
     });
     observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     document.addEventListener('calvin:loja', notificar);
+    document.addEventListener('calvin:operador', notificar);
     document.addEventListener('click', notificar);
     document.addEventListener('input', notificar);
     document.addEventListener('keydown', event => {

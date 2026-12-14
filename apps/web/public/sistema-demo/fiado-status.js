@@ -48,15 +48,20 @@
         return d.getTime();
     }
 
-    // Compra mais antiga que ainda não foi paga (pagamentos quitam as mais antigas primeiro)
+    // Compra mais antiga que ainda não foi paga (pagamentos e estornos de dívida quitam as mais antigas primeiro)
     function dividaMaisAntigaFiado(hist) {
         const lista = Array.isArray(hist) ? hist : Object.values(hist || {});
+        const estornados = new Set(lista.filter(h => h && h.vinculoId && (h.tipo === 'estorno_divida' || h.tipo === 'estorno_pagamento')).map(h => String(h.vinculoId)));
         let pago = lista
-            .filter(h => h && h.tipo === 'pagamento')
+            .filter(h => h && (h.tipo === 'pagamento' || h.tipo === 'estorno_divida') && !(h.operacaoId && estornados.has(String(h.operacaoId))))
             .reduce((s, h) => s + Math.max(0, paraCentavosFiado(h.valor)), 0);
+        const estornosPg = lista
+            .filter(h => h && h.tipo === 'estorno_pagamento' && !h.vinculoId)
+            .reduce((s, h) => s + Math.max(0, paraCentavosFiado(h.valor)), 0);
+        pago = Math.max(0, pago - estornosPg);
         const compras = lista
             .map((h, idx) => ({ h, idx, ts: tsDeFiado(h) }))
-            .filter(x => x.h && x.h.tipo !== 'pagamento')
+            .filter(x => x.h && x.h.tipo !== 'pagamento' && x.h.tipo !== 'estorno_divida' && x.h.tipo !== 'estorno_pagamento' && !(x.h.operacaoId && estornados.has(String(x.h.operacaoId))))
             .sort((a, b) => {
                 if (a.ts && b.ts) return a.ts - b.ts || a.idx - b.idx;
                 if (a.ts) return -1;
@@ -75,7 +80,8 @@
     function ultimoPagamentoFiado(hist, agora) {
         const ref = agora == null ? Date.now() : agora;
         const lista = Array.isArray(hist) ? hist : Object.values(hist || {});
-        const pags = lista.filter(h => h && h.tipo === 'pagamento');
+        const estornados = new Set(lista.filter(h => h && h.tipo === 'estorno_pagamento' && h.vinculoId).map(h => String(h.vinculoId)));
+        const pags = lista.filter(h => h && h.tipo === 'pagamento' && !(h.operacaoId && estornados.has(String(h.operacaoId))));
         if (!pags.length) return null;
         let ult = pags[0];
         let ultTs = tsDeFiado(ult);
