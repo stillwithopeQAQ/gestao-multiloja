@@ -85,6 +85,27 @@ const OPERADOR_AUDITORIA_OK = (lojaExpr) =>
 
 const IS_CHOPP = `(${SESSAO_OK} && (auth.token.email == 'calvin@calvincell.app' || auth.token.email == 'chopp@calvincell.app' || auth.token.email == 'davi@calvincell.app'))`;
 
+// Consultas limitadas por loja. Uma leitura sem filtro continua exclusiva da gestão.
+const leituraLoja = (permite) =>
+  `${IS_FULL_OP} || (query.orderByChild == 'loja' && ${permite("query.equalTo")})`;
+const somenteAtacado = loja => `(${loja} == '2' && ${IS_POSTO_LOJA("'2'")})`;
+const mesmaLoja = "(!data.exists() || data.child('loja').val() == newData.child('loja').val())";
+const registrosLoja = (permite, apagarEntrega = false) => ({
+  ".indexOn": ["loja"],
+  ".read": leituraLoja(permite),
+  $id: {
+    ".read": permite("data.child('loja').val()"),
+    ".write": `${IS_FULL_OP} || (newData.exists() && ${mesmaLoja} && ${permite("newData.child('loja').val()")} && (data.exists() || ${OPERADOR_AUDITORIA_OK("newData.child('loja').val()")}))` +
+        (apagarEntrega ? ` || (!newData.exists() && !data.hasChild('vendaId') && ${somenteAtacado("data.child('loja').val()")})` : ""),
+  },
+});
+
+// Só recuperar um turno já existente se a abertura tem timestamp
+// do servidor de hoje (São Paulo, UTC-3).
+const turnoDestino = "root.child('caixa_turno/' + $loja + '/' + newData.child('dia').val())";
+const aberturaHoje = `${turnoDestino}.child('abertura/ts').isNumber() && ${turnoDestino}.child('abertura/ts').val() >= now - ((now - 10800000) % 86400000) && ${turnoDestino}.child('abertura/ts').val() <= now`;
+
+const TURNO_ATIVO = `${PODE_LOJA_BASICO("$loja")} && $dia.matches(/^\\d{4}-\\d{2}-\\d{2}$/) && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia`;
 const rules = {
   rules: {
     ".read": false,
@@ -146,8 +167,9 @@ const rules = {
     catalogo_caixa: {
       $loja: {
         ".read": PODE_LOJA_BASICO("$loja"),
-        ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("$loja")}`,
+        ".write": IS_FULL_OP,
         $id: {
+          ".write": `${IS_POSTO_LOJA("$loja")} && newData.exists()`,
           ".validate":
             "newData.hasChildren(['nome', 'quantidade', 'preco', 'loja']) && newData.child('loja').val() == $loja && newData.child('nome').isString() && newData.child('nome').val().length > 0 && newData.child('preco').isNumber() && newData.child('preco').val() >= 0 && newData.child('quantidade').isNumber() && newData.child('quantidade').val() >= 0 && newData.child('quantidade').val() % 1 === 0 && !newData.hasChild('custo') && !newData.hasChild('margem')",
           quantidade: {
@@ -161,7 +183,7 @@ const rules = {
     caixa_turno_ativo: {
       $loja: {
         ".read": PODE_LOJA_BASICO("$loja"),
-        ".write": `${IS_FULL_OP} || (${PODE_LOJA_BASICO("$loja")} && newData.exists() && (!data.exists() || newData.child('dia').val() > data.child('dia').val()) && !root.child('caixa_turno/' + $loja + '/' + newData.child('dia').val()).exists())`,
+        ".write": `${IS_FULL_OP} || (${PODE_LOJA_BASICO("$loja")} && newData.exists() && (!data.child('dia').exists() || newData.child('dia').val() > data.child('dia').val()) && (!${turnoDestino}.exists() || (${aberturaHoje})))`,
         ".validate":
           "newData.hasChildren(['dia', 'loja', 'ts']) && newData.child('loja').val() == $loja && ($loja == '1' || $loja == '2') && newData.child('dia').isString() && newData.child('dia').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('ts').val() == now",
       },
@@ -173,13 +195,15 @@ const rules = {
       $loja: {
         ".read": IS_FULL_OP,
         $dia: {
-          ".read": `${IS_FULL_OP} || (${PODE_LOJA_BASICO("$loja")} && $dia.matches(/^\\d{4}-\\d{2}-\\d{2}$/) && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia)`,
+          ".read": `${IS_FULL_OP} || (${somenteAtacado("$loja")} && ${TURNO_ATIVO})`,
           abertura: {
+            ".read": TURNO_ATIVO,
             ".write": `${PODE_LOJA_BASICO("$loja")} && (${IS_FULL_OP} || root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia) && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("$loja")}`,
             ".validate":
               "newData.hasChildren(['loja', 'dia', 'data', 'valor', 'ts', 'operadorUid', 'operadorNome', 'posto', 'criadorUid', 'operacaoId']) && newData.child('loja').val() == $loja && newData.child('dia').val() == $dia && newData.child('valor').isNumber() && newData.child('valor').val() >= 0 && newData.child('ts').val() == now && newData.child('operacaoId').isString() && newData.child('operacaoId').val().length > 0",
           },
           reaberturas: {
+            ".read": TURNO_ATIVO,
             $id: {
               ".write": `${IS_FULL_OP} && !data.exists() && newData.exists()`,
               ".validate":
@@ -187,23 +211,37 @@ const rules = {
             },
           },
           vendas: {
+            ".indexOn": ["temFiado"],
+            ".read": `${TURNO_ATIVO} && query.orderByChild == 'temFiado' && query.equalTo === false`,
             $id: {
+              ".read": `${TURNO_ATIVO} && data.child('temFiado').val() == false && data.child('tipo').val() != 'fiado'`,
               ".write":
                 `(${IS_FULL_OP} && ((!data.exists() && newData.exists()) || (data.exists() && newData.exists() && data.child('status').val() == 'ativa' && newData.child('status').val() == 'cancelada' && newData.child('valor').val() == data.child('valor').val() && newData.child('loja').val() == data.child('loja').val() && newData.child('ts').val() == data.child('ts').val() && newData.child('canceladaPorUid').val() == auth.uid)))` +
-                ` || (${IS_POSTO_LOJA("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && !newData.hasChild('custoTotal') && ${OPERADOR_AUDITORIA_OK("$loja")})` +
-                ` || (${PODE_LOJA_CAIXA_PESSOAL("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && newData.child('tipo').val() != 'fiado' && newData.child('tipo').val() != 'vale' && newData.child('temFiado').val() != true && newData.child('temVale').val() != true && newData.child('descontoEspecial').val() != true && !newData.hasChild('custoTotal') && ${OPERADOR_AUDITORIA_OK("$loja")})`,
+                ` || (${IS_POSTO_LOJA("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && !newData.hasChild('custoTotal') && newData.child('tipo').val() != 'vale' && newData.child('temVale').val() != true && ($loja == '2' || (newData.child('tipo').val() != 'fiado' && newData.child('temFiado').val() != true && !newData.hasChild('entregaId'))) && ${OPERADOR_AUDITORIA_OK("$loja")})` +
+                ` || (${PODE_LOJA_CAIXA_PESSOAL("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && newData.child('tipo').val() != 'fiado' && newData.child('tipo').val() != 'vale' && newData.child('temFiado').val() != true && newData.child('temVale').val() != true && !newData.hasChild('entregaId') && newData.child('itens').hasChildren() && newData.child('descontoEspecial').val() != true && !newData.hasChild('custoTotal') && ${OPERADOR_AUDITORIA_OK("$loja")})`,
+              itens: {
+                $item: {
+                  ".validate": `!newData.hasChild('custo') && (${IS_FULL_OP} || ${IS_POSTO} || (newData.child('produtoId').isString() && newData.child('preco').isNumber() && newData.child('preco').val() == root.child('catalogo_caixa/' + $loja + '/' + newData.child('produtoId').val() + '/preco').val() && newData.child('quantidade').isNumber() && newData.child('quantidade').val() > 0))`,
+                },
+              },
+              pagamentos: {
+                $pag: {
+                  ".validate": `${IS_FULL_OP} || (newData.child('tipo').val() != 'vale' && (newData.child('tipo').val() != 'fiado' || ${somenteAtacado("$loja")}))`,
+                },
+              },
               ".validate":
                 "newData.hasChildren(['valor', 'loja', 'data', 'status', 'tipo', 'ts', 'operadorUid', 'operadorNome', 'posto', 'criadorUid', 'operacaoId']) && newData.child('loja').val() == $loja && newData.child('valor').isNumber() && newData.child('valor').val() >= 0 && (newData.child('status').val() == 'ativa' || newData.child('status').val() == 'cancelada') && (data.exists() || newData.child('ts').val() == now) && newData.child('operacaoId').isString() && newData.child('operacaoId').val().length > 0 && !newData.hasChild('custoTotal')",
             },
           },
           fiado_recebimentos: {
             $id: {
-              ".write": `(${IS_FULL_OP} || ${IS_POSTO_LOJA("$loja")}) && ($loja == '1' || $loja == '2') && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("$loja")}`,
+              ".write": `(${IS_FULL_OP} || (${somenteAtacado("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia)) && ($loja == '1' || $loja == '2') && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("$loja")}`,
               ".validate":
                 "newData.hasChildren(['valor', 'forma', 'loja', 'posto', 'operadorUid', 'operadorNome', 'criadorUid', 'operacaoId', 'ts', 'data', 'tipo']) && newData.child('loja').val() == $loja && newData.child('operadorUid').val() == auth.uid && newData.child('valor').isNumber() && (newData.child('tipo').val() == 'recebimento_fiado' || newData.child('tipo').val() == 'estorno_recebimento_fiado') && newData.child('ts').val() == now",
             },
           },
           fechamentos: {
+            ".read": TURNO_ATIVO,
             $id: {
               ".write": `${PODE_LOJA_BASICO("$loja")} && (${IS_FULL_OP} || root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia) && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("$loja")}`,
               ".validate":
@@ -218,8 +256,9 @@ const rules = {
     // Permitido para operacional total/admins e posto Atacado (Loja 2) com seleção obrigatória do operador cadastrado.
     // Bloqueado para posto Shopping (não possui setor Fiado) e contas pessoais limitadas (Jota, Juan, Laryssa).
     fiado_movimentos: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO_LOJA("'2'")}`,
+      ".read": IS_FULL_OP,
       $clienteId: {
+        ".read": somenteAtacado("root.child('clientes_fiado/' + $clienteId + '/loja').val()"),
         $movId: {
           ".write": `(${IS_FULL_OP} || (newData.child('loja').val() == '2' && ${IS_POSTO_LOJA("'2'")})) && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("newData.child('loja').val()")}`,
           ".validate":
@@ -232,61 +271,69 @@ const rules = {
     // Estritamente bloqueado para contas pessoais limitadas (Jota, Juan, Laryssa).
     // Histórico anterior imutável (append-only) e clientes nunca podem ser apagados.
     clientes_fiado: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO_LOJA("'2'")}`,
+      ".indexOn": ["loja"],
+      ".read": leituraLoja(somenteAtacado),
       $id: {
+        ".read": somenteAtacado("data.child('loja').val()"),
         ".write": `(${IS_FULL_OP} || (newData.child('loja').val() == '2' && ${IS_POSTO_LOJA("'2'")})) && !data.exists() && newData.exists()`,
         ".validate":
           "newData.exists() && newData.hasChildren(['nome', 'loja', 'saldoDevedor']) && newData.child('nome').isString() && newData.child('nome').val().length > 0 && (newData.child('loja').val() == '1' || newData.child('loja').val() == '2') && newData.child('saldoDevedor').isNumber() && newData.child('saldoDevedor').val() >= 0",
         saldoDevedor: {
-          ".write": `(${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}) && newData.isNumber() && newData.val() >= 0`,
+          ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}) && newData.isNumber() && newData.val() >= 0`,
+        },
+        valesHist: {
+          $idVale: {
+            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
+            ".validate": "newData.child('valor').isNumber() && newData.child('valor').val() > 0 && newData.child('ts').val() == now && newData.child('operadorUid').val() == auth.uid && newData.child('anterior').val() == (data.parent().parent().child('vale').exists() ? data.parent().parent().child('vale').val() : 0)",
+          },
         },
         vale: {
-          ".write": `(${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}) && newData.isNumber() && newData.val() >= 0`,
+          ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}) && newData.isNumber() && newData.val() >= 0`,
         },
         ultimoContatoFiado: {
-          ".write": `(${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}) && newData.exists()`,
+          ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}) && newData.exists()`,
         },
         devolucoesAplicadas: {
           $devId: {
-            ".write": `${IS_FULL_OP} && !data.exists() && newData.exists()`,
+            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
           },
         },
         nome: {
-          ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}`,
+          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
           ".validate": "newData.isString() && newData.val().length > 0",
         },
-        endereco: { ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}` },
-        telefone: { ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}` },
-        observacoes: { ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}` },
-        vencimento: { ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}` },
-        limite: { ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}` },
+        endereco: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
+        telefone: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
+        observacoes: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
+        vencimento: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
+        limite: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
         atualizadoEm: {
-          ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}`,
+          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
           ".validate": "newData.isNumber() && newData.val() == now",
         },
         atualizadoPorUid: {
-          ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}`,
+          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
           ".validate": "newData.isString() && newData.val() == auth.uid",
         },
         atualizadoPorNome: {
-          ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}`,
+          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
           ".validate": "newData.isString() && newData.val().length > 0",
         },
         atualizadoPosto: {
-          ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().child('loja').val()")}`,
+          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
           ".validate": "newData.val() == 'pessoal' || newData.val() == 'atacado' || newData.val() == 'shopping'",
         },
         estornosAplicados: {
           $refId: {
-            ".write": `(${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
+            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
             ".validate": "newData.isString() && newData.val().length > 0",
           },
         },
         historico: {
           $idx: {
-            ".write": `(${IS_FULL_OP} || ${IS_POSTO_LOJA("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("data.parent().parent().child('loja').val()")}`,
+            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("data.parent().parent().child('loja').val()")}`,
             ".validate":
-              "newData.hasChildren(['tipo', 'valor', 'data', 'ts', 'operadorUid', 'operadorNome', 'criadorUid', 'posto']) && newData.child('operadorUid').val() == auth.uid && newData.child('valor').isNumber() && newData.child('valor').val() > 0 && newData.child('ts').val() == now",
+              "(!newData.hasChild('anterior') || newData.child('anterior').val() == data.parent().parent().child('saldoDevedor').val()) && newData.hasChildren(['tipo', 'valor', 'data', 'ts', 'operadorUid', 'operadorNome', 'criadorUid', 'posto']) && newData.child('operadorUid').val() == auth.uid && newData.child('valor').isNumber() && newData.child('valor').val() > 0 && newData.child('ts').val() == now",
           },
         },
       },
@@ -295,11 +342,20 @@ const rules = {
     // Estoque completo: operacional total, admins e postos (cada posto edita apenas produtos da própria loja, sem excluir).
     // Contas pessoais limitadas (Jota, Juan, Laryssa) não leem produtos (apenas decrementam quantidade na venda da própria loja).
     produtos: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO}`,
+      ".read": IS_FULL_OP,
       ".write": IS_FULL_OP,
       $id: {
-        ".write": `${IS_FULL_OP} || (${IS_POSTO_LOJA("newData.child('loja').val()")} && newData.exists() && (!data.exists() || data.child('loja').val() == newData.child('loja').val()))`,
+        ".write": `${IS_FULL_OP} || (${IS_POSTO_LOJA("newData.child('loja').val()")} && newData.exists() && ${mesmaLoja} && newData.child('custo').val() == data.child('custo').val() && newData.child('margem').val() == data.child('margem').val())`,
         ".validate": "newData.hasChildren(['nome', 'quantidade', 'preco', 'loja'])",
+        conferenciaEstoque: {
+          ".validate": "newData.child('operacaoId').isString() && (newData.child('operacaoId').val() == data.child('operacaoId').val() || (newData.child('anterior').val() == data.parent().child('quantidade').val() && newData.child('saldo').val() == newData.parent().child('quantidade').val()))",
+        },
+        devolucoesAplicadas: {
+          $dev: {
+            ".read": IS_POSTO_LOJA("data.parent().parent().child('loja').val()"),
+            ".validate": "newData.val() == true",
+          },
+        },
         nome: { ".validate": "newData.isString() && newData.val().length > 0" },
         categoria: { ".validate": "newData.isString()" },
         quantidade: {
@@ -342,9 +398,11 @@ const rules = {
     },
 
     devolucoes: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})`,
+      ".indexOn": ["loja"],
+      ".read": leituraLoja(PODE_LOJA_BASICO),
       $id: {
-        ".write": `(${IS_FULL_OP} || ${PODE_LOJA_BASICO("newData.child('loja').val()")}) && ((!data.exists() && newData.exists()) || (data.exists() && newData.exists() && data.child('status').val() == 'pendente' && newData.child('status').val() == 'concluida'))`,
+        ".read": PODE_LOJA_BASICO("data.child('loja').val()"),
+        ".write": `${mesmaLoja} && (${IS_FULL_OP} || ${PODE_LOJA_BASICO("newData.child('loja').val()")}) && ((!data.exists() && newData.exists()) || (data.exists() && newData.exists() && data.child('status').val() == 'pendente' && newData.child('status').val() == 'concluida'))`,
         ".validate": "data.exists() || newData.hasChildren(['produto', 'quantidade', 'loja', 'data'])",
         valor: { ".validate": "newData.isNumber() && newData.val() >= 0" },
         quantidade: { ".validate": "newData.isNumber() && newData.val() > 0" },
@@ -368,10 +426,7 @@ const rules = {
       },
     },
 
-    despesas: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO}`,
-      ".write": `${IS_FULL_OP} || ${IS_POSTO}`,
-    },
+    despesas: registrosLoja(IS_POSTO_LOJA),
 
     fechamentos: {
       ".read": IS_FULL_OP,
@@ -380,20 +435,9 @@ const rules = {
       },
     },
 
-    consertos: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})`,
-      ".write": `${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})`,
-    },
-
-    pedidos: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})`,
-      ".write": `${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})`,
-    },
-
-    entregas: {
-      ".read": `${IS_FULL_OP} || ${IS_POSTO_LOJA("'2'")}`,
-      ".write": `${IS_FULL_OP} || ${IS_POSTO_LOJA("'2'")}`,
-    },
+    consertos: registrosLoja(PODE_LOJA_BASICO),
+    pedidos: registrosLoja(PODE_LOJA_BASICO),
+    entregas: registrosLoja(somenteAtacado, true),
 
     clientes: {
       ".read": IS_FULL_OP,
@@ -428,33 +472,33 @@ const rules = {
 
     backups_indice: {
       lojas: {
-        ".read": IS_DAVI,
-        ".write": IS_DAVI,
+        ".read": IS_ADMIN,
+        ".write": IS_ADMIN,
       },
       chopp: {
-        ".read": IS_DAVI,
+        ".read": IS_ADMIN,
         ".write": IS_CHOPP,
       },
     },
 
     backups_dados: {
       lojas: {
-        ".read": IS_DAVI,
-        ".write": IS_DAVI,
+        ".read": IS_ADMIN,
+        ".write": IS_ADMIN,
       },
       chopp: {
-        ".read": IS_DAVI,
+        ".read": IS_ADMIN,
         ".write": IS_CHOPP,
       },
     },
 
     backups_controle: {
       lojas: {
-        ".read": IS_DAVI,
-        ".write": IS_DAVI,
+        ".read": IS_ADMIN,
+        ".write": IS_ADMIN,
       },
       chopp: {
-        ".read": IS_DAVI,
+        ".read": IS_ADMIN,
         ".write": IS_CHOPP,
       },
     },

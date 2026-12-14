@@ -223,7 +223,8 @@
     function podeVerLoja(loja) { return estado.carregado && estado.lojas.includes(String(loja)); }
     function podeAbaModulo(aba) {
         if (!estado.carregado || semEscopoLoja()) return false;
-        if (aba === 'backup' || aba === 'atividades') return ehDavi();
+        if (aba === 'backup') return podeFazerBackup();
+        if (aba === 'atividades') return ehDavi();
         if (aba === 'funcionarios') return ehAdmin();
         if (aba === 'fiado' && !podeFiadoDireto()) return false;
         if (aba === 'entregas' && !podeEntregas()) return false;
@@ -246,7 +247,7 @@
     function podeUsarCaramelo() { return ehFullOp(); }
     function podeUsarAssistentePecas() { return ehFullOp() || ehPosto() || ehCaixaBasico(); }
     function podeGerirAcessos() { return ehAdmin(); }
-    function podeFazerBackup() { return ehDavi(); }
+    function podeFazerBackup() { return ehAdmin(); }
 
     function rotuloPapel(login) {
         if (login === estado.login && estado.carregado) {
@@ -405,9 +406,11 @@
         const histObj = clienteAtual.historico || {};
         const histLista = Array.isArray(histObj) ? histObj : Object.values(histObj);
         if (histLista.some(h => h && h.operacaoId === opId)) {
+            if (opts.vendaUpdates) throw new Error('Movimento já registrado. Confira a venda.');
             return { ok: true, idempotente: true, operacaoId: opId, novoSaldo: clienteAtual.saldoDevedor || 0 };
         }
         if (vinculoId && clienteAtual.estornosAplicados && clienteAtual.estornosAplicados[vinculoId]) {
+            if (opts.vendaUpdates) throw new Error('Estorno já registrado. Confira a venda.');
             return { ok: true, idempotente: true, operacaoId: clienteAtual.estornosAplicados[vinculoId], novoSaldo: clienteAtual.saldoDevedor || 0 };
         }
 
@@ -436,6 +439,7 @@
         };
 
         const entradaHist = {
+            anterior: Number(clienteAtual.saldoDevedor) || 0,
             tipo,
             peca: peca || (tipo === 'pagamento' ? 'Pagamento' : tipo === 'estorno_divida' ? 'Estorno de dívida' : tipo === 'estorno_pagamento' ? 'Estorno de pagamento' : 'Ajuste'),
             valor: val,
@@ -509,8 +513,37 @@
             detalhe: (clienteAtual.nome + ' · R$ ' + val.toFixed(2) + (forma ? ' · ' + forma : '') + ' · operador ' + opNome + ' · posto ' + postoVal + (motivo ? ' · ' + motivo : '')).slice(0, 300),
         };
 
-        await dbRef.ref().update(updates);
+        if (tipo === 'pagamento' || tipo === 'estorno_pagamento') await garantirTurnoAtivo(dbRef, lojaCli, diaIso);
+        await dbRef.ref().update({ ...opts.vendaUpdates, ...updates });
         return { ok: true, idempotente: false, operacaoId: opId, novoSaldo };
+    }
+
+    async function garantirTurnoAtivo(db, loja, dia) {
+        const ref = db.ref('caixa_turno_ativo/' + loja);
+        const ler = async () => (await ref.once('value')).val()?.dia;
+        const atual = await ler();
+        if (atual === dia) return;
+        if (atual > dia) throw new Error('O turno ativo é posterior à data deste aparelho.');
+        try {
+            await ref.set({ dia, loja, ts: serverTimestamp() });
+        } catch (erro) {
+            // Outro caixa pode ter aberto o turno entre a leitura e a escrita.
+            if (await ler() !== dia) throw erro;
+        }
+    }
+
+    function atualizarSaldoProduto(updates, id, produto, loja, quantidade) {
+        const caminho = 'catalogo_caixa/' + loja + '/' + id;
+        updates['produtos/' + id + '/quantidade'] = quantidade;
+        if (podeEditarEstoque()) {
+            if (!produto.loja && ehFullOp()) updates['produtos/' + id + '/loja'] = loja;
+            updates['produtos/' + id + '/conferenciaEstoque'] = {
+                anterior: produto.quantidade, saldo: quantidade, operacaoId: novoOpId('estoque'),
+            };
+            updates[caminho] = montarCatalogoPublico({ ...produto, quantidade, loja });
+        } else {
+            updates[caminho + '/quantidade'] = quantidade;
+        }
     }
 
     function montarCatalogoPublico(p) {
@@ -523,7 +556,6 @@
             loja: String(p.loja || '2'),
             ...(p.subcategoria ? { subcategoria: p.subcategoria } : {}),
             ...(p.linha ? { linha: p.linha } : {}),
-            ...(p.disponibilidade ? { disponibilidade: p.disponibilidade } : {}),
         };
     }
 
@@ -578,6 +610,8 @@
         listarOperadoresCadastrados,
         garantirOperadorPosto,
         executarMovimentoFiadoAtomico,
+        garantirTurnoAtivo,
+        atualizarSaldoProduto,
         montarCatalogoPublico,
     };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

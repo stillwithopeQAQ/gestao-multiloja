@@ -14,6 +14,84 @@ const FIADO_STATUS_PATH = path.resolve(__dirname, "../public/sistema-demo/fiado-
 
 const rulesJson = JSON.parse(fs.readFileSync(RULES_PATH, "utf8"));
 
+// Executa o código da página com DOM mínimo e banco sintético, sem SDK ou rede.
+const demo = path.resolve(__dirname, "../public/sistema-demo");
+const html = fs.readFileSync(path.join(demo, "index.html"), "utf8");
+const acessos = fs.readFileSync(path.join(demo, "calvin-acessos.js"), "utf8");
+function inline(nome) {
+  const inicio = html.search(new RegExp("        (async )?function " + nome + "\\("));
+  assert.ok(inicio >= 0, nome);
+  return html.slice(inicio, html.indexOf("\n        }", inicio) + 10);
+}
+
+async function ambiente(login, loja) {
+  const auth = authFor(login);
+  const eng = makeEngine();
+  const lotes = [];
+  const db = { ref: (p = "") => ({
+    once: async () => ({ val: () => eng.read(p, auth) }),
+    set: async v => eng.write(p, v, auth),
+    transaction(fn, done) {
+      try {
+        const result = eng.transaction(p, fn, auth);
+        done(null, result.committed, { val: () => result.value });
+      } catch (e) { done(e, false); }
+    },
+    update: async v => {
+      lotes.push(v);
+      eng.update(p, v, auth);
+    },
+  }) };
+  const avisos = [];
+  const ctx = vm.createContext({ db, lojaAtual: loja, usuarioAtual: login,
+    avisar: msg => avisos.push(msg), document: { getElementById: id => ({ value: id === "clienteVenda" ? "cli_fiado_01" : "" }) },
+  });
+  vm.runInContext(acessos, ctx);
+  const a = ctx.CalvinAcessos;
+  assert.ok((await a.carregarPerfilServidor(db, { uid: auth.uid, email: auth.token.email })).ok);
+  return { ctx, a, eng, auth, lotes, avisos };
+}
+
+const completos = ["calvin", "davi", "marcelo", "vitoria", "viviane"];
+const limitados = { shopping: "1", atacado: "2", juan: "1", jota: "1", laryssa: "2" };
+async function vender(login, loja, tipo = "pix", semCatalogo = true, entrega = null) {
+  const env = await ambiente(login, loja);
+  const { ctx, a, eng, lotes, avisos } = env;
+  const id = loja === "1" ? "p_shop_1" : "p_atac_1";
+  const p = eng.data.produtos[id];
+  Object.assign(p, { subcategoria: "Tela", linha: "X", custo: 12 });
+  if (semCatalogo) delete eng.data.catalogo_caixa[loja][id];
+  if (tipo === "vale") eng.data.clientes_fiado.cli_fiado_01.vale = 500;
+  const pagamentos = tipo === "misto" ? [{ tipo: "pix", valor: 1 }, { tipo: "dinheiro", valor: p.preco - 1 }] : [{ tipo, valor: p.preco }];
+  let sucesso = false;
+  Object.assign(ctx, {
+    finalizando: false, caixaFechadoAviso: () => false, origemVendaCaramelo: null,
+    carrinho: [{ ...p, quantidade: 1, produtoId: id }], noCarrinho: () => 1,
+    cacheProdutos: { [id]: p }, cacheFiado: eng.data.clientes_fiado, cacheFuncionarios: eng.data.funcionarios,
+    valeDe: c => c.vale || 0, servidorOkAviso: async () => true,
+    lojaDoProduto: prod => String(prod.loja), totalCarrinho: () => p.preco,
+    pagamentos, pagamentosComTaxa: () => pagamentos, taxaCartaoAtual: () => 0, arred: Number,
+    lerEntregaVenda: () => entrega, resumoItens: () => p.nome, FORMAS_PAG: [], brl: String,
+    abrirDialogo() {}, limparCarrinho() {}, logAcao() {}, cxFim() { sucesso = true; },
+  });
+  ctx.abrirDialogo = async () => ({ operadorId: "f_4" });
+  vm.runInContext(inline("incluirVale"), ctx);
+  await vm.runInContext(inline("finalizarVenda") + "\nfinalizarVenda()", ctx);
+  assert.equal(a.operadorPostoAtual(), null);
+  assert.ok(sucesso, login + " " + avisos.join(" "));
+  assert.equal(lotes.length, 1);
+  const cat = eng.data.catalogo_caixa[loja][id];
+  assert.equal(cat.quantidade, p.quantidade - 1);
+  assert.equal(eng.data.produtos[id].quantidade, cat.quantidade);
+  assert.equal(cat.custo, undefined);
+  if (a.podeEditarEstoque()) assert.equal(cat.subcategoria, "Tela");
+  return env;
+}
+
+test("venda real sem catálogo prévio recupera o item em ambas as lojas", async () => {
+  for (const login of completos) for (const loja of ["1", "2"]) await vender(login, loja);
+});
+
 function authFor(login, authTimeSec) {
   const u = TEST_USERS_FIXTURE.find((x) => x.login === login);
   assert.ok(u, `Fixture user not found: ${login}`);
@@ -90,19 +168,25 @@ test("Jota, Juan e Laryssa: zero fiado, zero relatórios/faturamento/custos/outr
   // Isolamento estrito de loja: Juan e Jota só Loja 1 (Shopping); Laryssa só Loja 2 (Atacado)
   const catJota = eng.read("catalogo_caixa/1", authJota);
   assert.ok(catJota.p_shop_1 && catJota.p_shop_1.custo === undefined, "catálogo de caixa não expõe custo");
-  assert.ok(eng.read(`caixa_turno/1/${diaHoje}`, authJota));
+  assert.ok(eng.read(`caixa_turno/1/${diaHoje}/abertura`, authJota));
+  assertDenied(() => eng.read(`caixa_turno/1/${diaHoje}`, authJota));
+  assertDenied(() => eng.read(`caixa_turno/1/${diaHoje}/fiado_recebimentos`, authJota));
   assertDenied(() => eng.read("catalogo_caixa/2", authJota), "jota não lê loja 2");
   assertDenied(() => eng.read(`caixa_turno/2/${diaHoje}`, authJota), "jota não lê turno loja 2");
 
   const catJuan = eng.read("catalogo_caixa/1", authJuan);
   assert.ok(catJuan.p_shop_1 && catJuan.p_shop_1.custo === undefined);
-  assert.ok(eng.read(`caixa_turno/1/${diaHoje}`, authJuan));
+  assert.ok(eng.read(`caixa_turno/1/${diaHoje}/abertura`, authJuan));
+  assertDenied(() => eng.read(`caixa_turno/1/${diaHoje}`, authJuan));
+  assertDenied(() => eng.read(`caixa_turno/1/${diaHoje}/fiado_recebimentos`, authJuan));
   assertDenied(() => eng.read("catalogo_caixa/2", authJuan), "juan não lê loja 2");
   assertDenied(() => eng.read(`caixa_turno/2/${diaHoje}`, authJuan), "juan não lê turno loja 2");
 
   const catLaryssa = eng.read("catalogo_caixa/2", authLaryssa);
   assert.ok(catLaryssa.p_atac_1 && catLaryssa.p_atac_1.custo === undefined);
-  assert.ok(eng.read(`caixa_turno/2/${diaHoje}`, authLaryssa));
+  assert.ok(eng.read(`caixa_turno/2/${diaHoje}/abertura`, authLaryssa));
+  assertDenied(() => eng.read(`caixa_turno/2/${diaHoje}`, authLaryssa));
+  assertDenied(() => eng.read(`caixa_turno/2/${diaHoje}/fiado_recebimentos`, authLaryssa));
   assertDenied(() => eng.read("catalogo_caixa/1", authLaryssa), "laryssa não lê loja 1");
   assertDenied(() => eng.read(`caixa_turno/1/${diaHoje}`, authLaryssa), "laryssa não lê turno loja 1");
   assertDenied(() => eng.read("clientes_fiado", authLaryssa), "laryssa não lê fiado");
@@ -115,6 +199,7 @@ test("Jota, Juan e Laryssa: zero fiado, zero relatórios/faturamento/custos/outr
       temFiado: false, temVale: false, descontoEspecial: false,
       ts: SERVER_TIMESTAMP_SENTINEL, operadorUid: authLaryssa.uid, operadorNome: "laryssa", posto: "pessoal",
       criadorUid: authLaryssa.uid, operacaoId: "op_laryssa_1",
+      itens: [{ produtoId: "p_atac_2", preco: 95, quantidade: 1 }],
     },
     "catalogo_caixa/2/p_atac_2/quantidade": 14,
     "produtos/p_atac_2/quantidade": 14,
@@ -141,6 +226,7 @@ test("Jota (caixa básico Loja 1): venda válida permitida; venda fiado, preço 
       temFiado: false, temVale: false, descontoEspecial: false,
       ts: SERVER_TIMESTAMP_SENTINEL, operadorUid: authJota.uid, operadorNome: "jota", posto: "pessoal",
       criadorUid: authJota.uid, operacaoId: "op_jota_1",
+      itens: [{ produtoId: "p_shop_1", preco: 60, quantidade: 1 }],
     },
     "catalogo_caixa/1/p_shop_1/quantidade": 11,
     "produtos/p_shop_1/quantidade": 11,
@@ -211,10 +297,13 @@ test("Postos Shopping e Atacado: caixa, fiado e estoque liberados com operador c
   // Estoque liberado para ambos os postos; Fiado e Entregas só no Atacado (Shopping não tem esses setores)
   assert.ok(eng.read("funcionarios", authShopping).f_5.nome === "Juan");
   assert.ok(eng.read("funcionarios", authAtacado).f_4.nome === "Jota");
-  assert.ok(eng.read("produtos", authShopping).p_shop_1);
+  assert.ok(eng.read("catalogo_caixa/1", authShopping).p_shop_1);
+  assertDenied(() => eng.read("produtos", authShopping));
+  assertDenied(() => eng.read("produtos/p_shop_1/custo", authShopping));
   assertDenied(() => eng.read("clientes_fiado", authShopping), "shopping não lê fiado (não existe no setor)");
   assertDenied(() => eng.read("entregas", authShopping), "shopping não lê entregas (não existe no setor)");
-  assert.ok(eng.read("clientes_fiado", authAtacado).cli_fiado_01);
+  assert.ok(eng.read("clientes_fiado/cli_fiado_01", authAtacado));
+  assertDenied(() => eng.read("clientes_fiado", authAtacado));
 
   // Shopping NÃO pode editar estoque da Loja 2 nem apagar produto da Loja 1
   assertDenied(() => eng.write("produtos/p_atac_1", { nome: "Alterado", categoria: "Frontal", quantidade: 1, preco: 1, loja: "2" }, authShopping), "shopping não altera produto da loja 2");
@@ -238,7 +327,7 @@ test("Postos Shopping e Atacado: caixa, fiado e estoque liberados com operador c
     [`caixa_turno/1/${diaHoje}/vendas/v_shop_ok`]: {
       valor: 60, loja: "1", data: `${brHojeLocal(nowMs)}, 11:05:00`, status: "ativa", tipo: "pix",
       ts: SERVER_TIMESTAMP_SENTINEL, operadorUid: authShopping.uid, criadorUid: authShopping.uid,
-      operadorId: "f_5", operadorNome: "Juan", posto: "shopping", operacaoId: "op_shop_ok",
+      operadorId: "f_5", operadorNome: "Juan", posto: "shopping", operacaoId: "op_shop_ok", temFiado: false,
     },
     "produtos/p_shop_1": { nome: "Capa Silicone iPhone 15", categoria: "Capas", quantidade: 15, preco: 60, custo: 18, minimo: 3, loja: "1" },
     "catalogo_caixa/1/p_shop_1": { nome: "Capa Silicone iPhone 15", categoria: "Capas", quantidade: 15, preco: 60, loja: "1" },
@@ -417,4 +506,295 @@ test("plano-rotacao-acessos.mjs: modo planejar preserva UIDs, ignora contas téc
   assert.deepEqual(laryssa.lojas, { "2": true });
   assert.equal(plano.contasIgnoradasIntactas.length, 2);
   assert.ok(!JSON.stringify(plano).includes("102030"), "nenhuma senha em texto claro no plano");
+});
+
+test("a validação do catálogo recusa a baixa parcial e desfaz o lote inteiro", async () => {
+  const { eng, auth, lotes } = await vender("marcelo", "1");
+  const antes = makeEngine();
+  delete antes.data.catalogo_caixa["1"].p_shop_1;
+  const original = structuredClone(antes.data);
+  const lote = structuredClone(lotes[0]);
+  const caminho = "catalogo_caixa/1/p_shop_1";
+  lote[caminho + "/quantidade"] = lote[caminho].quantidade;
+  delete lote[caminho];
+  assert.throws(() => antes.update("", lote, auth), /validate rule denied at .*catalogo_caixa/);
+  assert.deepEqual(antes.data, original);
+  assert.ok(eng.data.catalogo_caixa["1"].p_shop_1);
+});
+
+test("postos e pessoais usam o turno e respeitam os limites da loja", async () => {
+  for (const [login, loja] of Object.entries(limitados)) {
+    const posto = ["atacado", "shopping"].includes(login);
+    const { a, eng, auth, lotes } = await vender(login, loja, "dinheiro", posto);
+    assert.equal(a.podeEditarEstoque(), posto);
+    assert.equal(a.podeVerCustosMargem(), false);
+    assert.equal(a.podeRetiradaDespesa(), posto);
+    assert.equal(a.podeFiadoDireto(), login === "atacado");
+    assert.equal(a.podeEntregas(), login === "atacado");
+    assert.ok(a.podeUsarAssistentePecas());
+    for (const aba of ["consertos", "pedidos", "devolucoes", "caixa"]) assert.ok(a.podeAbaModulo(aba));
+    for (const aba of ["painel", "relatorios", "backup", "funcionarios"]) assert.ok(!a.podeAbaModulo(aba));
+    assert.ok(!a.podeReabrirCaixa() && !a.podeCancelarVenda() && !a.podeVerHistoricoFechamentos());
+    assertDenied(() => eng.read("produtos", auth));
+    const venda = Object.values(lotes[0])[0];
+    const alvo = "caixa_turno/" + loja + "/" + a.diaIsoHoje() + "/vendas/negada";
+    if (login !== "atacado") {
+      assertDenied(() => eng.write(alvo, { ...venda, entregaId: "e" }, auth));
+      assertDenied(() => eng.write(alvo, { ...venda, pagamentos: [{ tipo: "fiado", valor: 10 }] }, auth));
+    }
+    if (!posto) assertDenied(() => eng.write(alvo, { ...venda, itens: [{ ...venda.itens[0], preco: 1 }] }, auth));
+    const outra = loja === "1" ? "2" : "1";
+    for (const path of ["pedidos", "consertos", "devolucoes", "despesas", "entregas"]) {
+      assertDenied(() => eng.read(path, auth));
+      assertDenied(() => eng.write(path + "/outra", { loja: outra }, auth));
+    }
+  }
+});
+
+test("venda com fiado e entrega grava dívida, turno, entrega e estoque no mesmo lote", async () => {
+  for (const login of [...completos, "atacado"]) {
+    const { eng, lotes } = await vender(login, "2", "fiado", true, {
+      frete: 10, forma: "fiado", cliente: "Teste", endereco: "Rua A", entregador: "Moto",
+    });
+    assert.equal(eng.data.clientes_fiado.cli_fiado_01.saldoDevedor, 530);
+    assert.ok(Object.keys(lotes[0]).some(k => k.startsWith("entregas/")));
+    assert.ok(Object.keys(lotes[0]).some(k => k.startsWith("fiado_movimentos/")));
+  }
+  for (const tipo of ["credito", "misto", "dinheiro"]) await vender("davi", "1", tipo);
+});
+
+test("vale, fiado e cancelamento preservam estoque, crédito e histórico", async () => {
+  for (const tipo of ["vale", "fiado", "misto"]) {
+    const { ctx, eng, lotes, a, avisos } = await vender("calvin", "2", tipo);
+    const id = Object.keys(lotes[0]).find(k => k.startsWith("vendas/")).split("/")[1];
+    if (tipo === "vale") assert.equal(eng.data.clientes_fiado.cli_fiado_01.vale, 280);
+    Object.assign(ctx, {
+      cacheVendas: eng.data.vendas, cacheFiado: eng.data.clientes_fiado, cacheProdutos: eng.data.produtos,
+      devolucoesPendentes: {}, ativa: () => true, pagamentosDe: v => v.pagamentos, confirmar: async () => true,
+      esc: String, id,
+    });
+    await vm.runInContext(inline("desfazerVenda") + "\ndesfazerVenda(id)", ctx);
+    assert.equal(eng.data.vendas[id].status, "cancelada", avisos.join(" "));
+    assert.equal(eng.data.caixa_turno["2"][a.diaIsoHoje()].vendas[id].status, "cancelada");
+    assert.equal(eng.data.produtos.p_atac_1.quantidade, 8);
+    assert.equal(eng.data.catalogo_caixa["2"].p_atac_1.quantidade, 8);
+    assert.equal(eng.data.clientes_fiado.cli_fiado_01.saldoDevedor, 300);
+    if (tipo === "vale") assert.equal(eng.data.clientes_fiado.cli_fiado_01.vale, 500);
+    await vm.runInContext("desfazerVenda(id)", ctx);
+    assert.equal(eng.data.produtos.p_atac_1.quantidade, 8);
+  }
+});
+
+test("abertura, fechamento e reabertura com ponteiro ausente ou antigo nos dez logins", async () => {
+  for (const login of [...completos, ...Object.keys(limitados)]) {
+    const loja = limitados[login] || "1";
+    const { ctx, eng, a, avisos } = await ambiente(login, loja);
+    const dia = a.diaIsoHoje();
+    delete eng.data.caixa_turno[loja][dia];
+    delete eng.data.caixa_turno_ativo[loja];
+    const hoje = brHojeLocal(Date.now());
+    const resumo = { hoje, totalVendas: 0, porTipo: { dinheiro: 0 }, devolvido: 0, despesasTotal: 0,
+      freteRecebido: 0, freteRepassado: 0, fiadoRecebido: 0, fiadoDinheiro: 0,
+      despesas: [], trocoInicial: 10, esperado: 10, qtdVendas: 0 };
+    Object.assign(ctx, {
+      document: { getElementById: () => ({ value: "10" }) }, movimentosDoDia: () => [], travar: () => false,
+      hojeStr: () => hoje, dataNaHora: () => hoje + ", 09:00:00", CAIXA_ABRE_H: 9, CAIXA_FECHA_H: 18,
+      abrirDialogo: async () => ({ operadorId: "f_4" }), cacheFuncionarios: eng.data.funcionarios,
+      logAcao() {}, brl: String, esc: String, hhmm: String, confirmar: async () => true, arred: Number,
+      estadoCaixa: () => ({ estado: "aberto", abertoEm: 1 }), temPendenciasLoja: () => false,
+      dadosDoDia: () => resumo, renderFechamento() {}, enviarFechamentoCalvin() {},
+    });
+    await vm.runInContext(inline("abrirCaixa") + "\nabrirCaixa()", ctx);
+    assert.equal(eng.data.caixa_turno_ativo[loja]?.dia, dia, login + avisos);
+    assert.equal(eng.data.caixa_turno[loja][dia]?.abertura.valor, 10, login + avisos);
+    assert.ok(await vm.runInContext(inline("fecharCaixa") + "\nfecharCaixa()", ctx), login + avisos);
+    assert.ok(eng.data.caixa_turno[loja][dia].fechamentos);
+    ctx.estadoCaixa = () => ({ estado: "fechado", quando: Date.now() });
+    await vm.runInContext(inline("reabrirCaixa") + "\nreabrirCaixa()", ctx);
+    assert.equal(!!eng.data.caixa_turno[loja][dia].reaberturas, a.ehFullOp());
+    assert.equal(a.operadorPostoAtual(), null);
+    delete eng.data.caixa_turno[loja][dia];
+    eng.data.caixa_turno_ativo[loja].dia = isoHojeLocal(Date.now() - 86400000);
+    await a.garantirTurnoAtivo(ctx.db, loja, dia);
+    assert.equal(eng.data.caixa_turno_ativo[loja].dia, dia);
+    await assert.rejects(a.garantirTurnoAtivo(ctx.db, loja, "2020-01-01"), /posterior/);
+  }
+});
+
+test("recebimento e estorno reais, sem sobrescrever saldo concorrente", async () => {
+  for (const login of [...completos, "atacado"]) {
+    const { ctx, eng, auth, a } = await ambiente(login, "2");
+    const clienteId = "cli_fiado_01";
+    const operador = { uid: auth.uid, nome: "Jota", operadorId: "f_4" };
+    const lancar = (tipo, id, clienteAtual, vinculoId) => a.executarMovimentoFiadoAtomico({
+      dbRef: ctx.db, clienteId, clienteAtual, operador, tipo, operacaoId: id, vinculoId,
+      posto: a.postoAtual(), valor: 30, forma: "pix",
+    });
+    const cli = eng.data.clientes_fiado[clienteId];
+    await lancar("pagamento", "pag", cli);
+    assert.equal(eng.data.clientes_fiado[clienteId].saldoDevedor, 270);
+    await assert.rejects(lancar("pagamento", "desatualizado", cli), /PERMISSION_DENIED/);
+    await lancar("estorno_pagamento", "est", eng.data.clientes_fiado[clienteId], "pag");
+    assert.equal(eng.data.clientes_fiado[clienteId].saldoDevedor, 300);
+    assert.equal(eng.data.caixa_turno["2"][a.diaIsoHoje()].fiado_recebimentos.est.valor, -30);
+  }
+});
+
+test("pedidos, OS, despesas, cadastro e reposição com as funções da página", async () => {
+  for (const login of [...completos, ...Object.keys(limitados)]) {
+    const loja = limitados[login] || "2";
+    const { ctx, eng, a, auth, avisos } = await ambiente(login, loja);
+    let escolhas = 0;
+    const campos = {
+      lojaProduto: loja, subcategoriaProduto: "Conector", linhaProduto: "Teste",
+      nomeProduto: "Peça de teste", quantidadeProduto: "4", precoProduto: "50", custoProduto: "18",
+      osPedido: "", despesaFuncionario: "f_4", tecnicoOS: "pendente",
+    };
+    Object.assign(ctx, {
+      document: { getElementById: id => ({ value: campos[id] ?? "1", options: [{ text: "Técnico" }], selectedIndex: 0 }) },
+      abrirDialogo: async () => { escolhas++; return { operadorId: "f_4" }; },
+      cacheFuncionarios: eng.data.funcionarios, cacheProdutos: {}, cacheConsertos: {},
+      confirmar: async () => false, travar: () => false, logAcao() {}, inteiroDe: Number, brl: String,
+      formatarNome: String, podeVer: a.podeVerLoja, produtosDaLoja: () => [], lojaDoProduto: p => p.loja,
+      caixaFechadoAviso: () => false, gravarComFila: (p, v) => eng.write(p, v, auth),
+    });
+    vm.runInContext(["camposAcao", "comOperador", "criarOS", "criarPedido", "adicionarProduto",
+      "adicionarDespesa", "transacaoEstoque", "sincronizarCatalogoCaixaProduto"].map(inline).join("\n"), ctx);
+    await ctx.criarOS();
+    await ctx.criarPedido();
+    assert.equal(Object.values(eng.data.consertos)[0]?.loja, loja, login + avisos);
+    assert.equal(Object.values(eng.data.pedidos)[0]?.loja, loja, login + avisos);
+    assert.equal(escolhas, a.ehPosto() ? 2 : 0);
+    assert.equal(a.operadorPostoAtual(), null);
+    if (a.podeRetiradaDespesa()) {
+      await ctx.adicionarDespesa();
+      assert.ok(Object.values(eng.data.despesas).some(d => d.funcionarioId === "f_4" && d.loja === loja), login + avisos);
+    }
+    assert.equal(await ctx.adicionarProduto(), a.podeEditarEstoque(), login + avisos);
+    if (a.podeEditarEstoque()) {
+      const id = Object.keys(eng.data.produtos).find(k => eng.data.produtos[k].nome === campos.nomeProduto);
+      const publico = eng.data.catalogo_caixa[loja][id];
+      assert.equal(publico.linha, "Teste");
+      assert.equal(publico.custo, undefined);
+      ctx.cacheProdutos[id] = publico;
+      delete eng.data.catalogo_caixa[loja][id];
+      assert.ok(await ctx.transacaoEstoque(id, 2), login + avisos);
+      assert.equal(eng.data.catalogo_caixa[loja][id].quantidade, 6);
+      if (a.ehPosto()) {
+        assertDenied(() => eng.write("produtos/" + id + "/custo", 99, auth));
+        assertDenied(() => eng.write("catalogo_caixa/" + loja + "/" + id, null, auth));
+      }
+    }
+    if (a.ehAdmin()) {
+      eng.write("funcionarios/novo", { nome: "Novo", tipo: "tecnico" }, auth);
+      assert.ok(a.podeFazerBackup());
+      eng.write("backups_dados/lojas/teste", { teste: true }, auth);
+      assert.ok(eng.read("backups_dados/lojas/teste", auth).teste);
+    }
+  }
+});
+
+test("devolução e troca repõem o catálogo ausente e não repetem a baixa", async () => {
+  for (const login of ["davi", "marcelo", "shopping"]) {
+    const { ctx, eng, a, auth } = await ambiente(login, "1");
+    const reg = { loja: "1", produtoId: "p_shop_1", produto: "Capa", quantidade: 1,
+      data: brHojeLocal(Date.now()), tipo: "troca", voltouEstoque: true, novoProdutoId: "p_shop_2",
+      novoQtd: 2, status: "pendente", valor: 0 };
+    eng.write("devolucoes/d1", reg, auth);
+    Object.assign(ctx, { cacheProdutos: eng.data.produtos, processandoDevolucoes: new Set(),
+      podeAba: a.podeAbaModulo, lojaDoProduto: p => p.loja, devolucoesPendentes: { d1: reg }, cacheDevolucoes: {} });
+    delete eng.data.catalogo_caixa["1"].p_shop_1;
+    vm.runInContext(inline("concluirDevolucaoPendente"), ctx);
+    assert.ok(await ctx.concluirDevolucaoPendente("d1", reg));
+    assert.equal(eng.data.devolucoes.d1.status, "concluida");
+    assert.equal(eng.data.catalogo_caixa["1"].p_shop_1.quantidade, 13);
+    assert.equal(eng.data.catalogo_caixa["1"].p_shop_2.quantidade, 18);
+    assert.ok(eng.data.produtos.p_shop_1.devolucoesAplicadas.d1);
+    await assert.rejects(ctx.concluirDevolucaoPendente("d1", reg), /PERMISSION_DENIED/);
+    assert.equal(eng.data.produtos.p_shop_1.quantidade, 13);
+  }
+});
+
+test("consultas dos listeners por loja, sem leitura irrestrita", () => {
+  // O motor local não injeta query. Vinculamos apenas as duas variáveis de consulta.
+  for (const [login, loja] of Object.entries(limitados)) {
+    for (const filtro of ["1", "2"]) {
+      const rules = structuredClone(rulesJson);
+      for (const caminho of ["clientes_fiado", "consertos", "pedidos", "despesas", "entregas", "devolucoes"]) {
+        const regra = rules.rules[caminho];
+        regra[".read"] = regra[".read"].replaceAll("query.orderByChild", "'loja'").replaceAll("query.equalTo", "'" + filtro + "'");
+        const eng = new RtdbRulesEngine(rules, buildSyntheticSeed());
+        const pode = filtro === loja && (["consertos", "pedidos", "devolucoes"].includes(caminho)
+          || login === "atacado" || (login === "shopping" && caminho === "despesas"));
+        const ler = () => eng.read(caminho, authFor(login));
+        if (pode) assert.doesNotThrow(ler);
+        else assertDenied(ler);
+      }
+    }
+  }
+});
+
+test("saldo alterado recusa a venda inteira e abertura de hoje recupera o ponteiro", async () => {
+  const { lotes, auth } = await vender("atacado", "2", "fiado");
+  const eng = makeEngine();
+  eng.data.produtos.p_atac_1.quantidade--;
+  const antes = structuredClone(eng.data);
+  assertDenied(() => eng.update("", lotes[0], auth));
+  assert.deepEqual(eng.data, antes);
+  const env = await ambiente("juan", "1");
+  const dia = env.a.diaIsoHoje();
+  env.eng.data.caixa_turno["1"][dia].abertura.ts = Date.now();
+  delete env.eng.data.caixa_turno_ativo["1"];
+  await env.a.garantirTurnoAtivo(env.ctx.db, "1", dia);
+  assert.equal(env.eng.data.caixa_turno_ativo["1"].dia, dia);
+});
+
+test("cadastro e edição de fiado, entrega avulsa e auditoria no Atacado e gestão", async () => {
+  for (const login of [...completos, "atacado"]) {
+    const { ctx, a, eng, avisos } = await ambiente(login, "2");
+    const antes = Object.keys(eng.data.clientes_fiado);
+    const inputs = { nomeCliente: "Oficina", valorFiado: "75", clienteEntrega: "Cliente", dataEntrega: "", valorEntrega: "20" };
+    Object.assign(ctx, {
+      document: { getElementById: id => ({ value: inputs[id] ?? "Teste", dataset: {}, focus() {} }) },
+      cacheFuncionarios: eng.data.funcionarios, cacheFiado: eng.data.clientes_fiado,
+      conexaoOk: async () => true, clienteParecido: () => [],
+      produtoPorNome: () => ({ id: "p_atac_1", p: eng.data.produtos.p_atac_1 }),
+      erroEstoqueFiado: () =>  "", qtdCampo: () => 1, isoDia: () => a.diaIsoHoje(),
+      motoristaEscolhido: () => ({ entregador: "Moto", entregadorId: "f_4" }),
+      abrirDialogo: async () => ({ operadorId: "f_4", nome: "Oficina Nova", telefone: "123", endereco: "Centro" }),
+      travar: () => false, brl: String, aoMudarPecaFiado() {}, alternarNovoFiado() {}, pecaTxt: () => "Peça",
+      gravarLog: async (k, log) => { await ctx.db.ref("logs/" + k).set(log); return true; },
+    });
+    vm.runInContext(["comOperador", "logAcao", "adicionarClienteFiado", "editarClienteFiado", "criarEntrega"].map(inline).join("\n"), ctx);
+    await ctx.adicionarClienteFiado();
+    const id = Object.keys(eng.data.clientes_fiado).find(k => !antes.includes(k));
+    assert.ok(id, login + avisos);
+    assert.equal(eng.data.produtos.p_atac_1.quantidade, 7);
+    assert.equal(eng.data.catalogo_caixa["2"].p_atac_1.quantidade, 7);
+    ctx.cacheFiado = eng.data.clientes_fiado;
+    await ctx.editarClienteFiado(id);
+    assert.equal(eng.data.clientes_fiado[id].nome, "Oficina Nova", login + avisos);
+    assert.equal(eng.data.clientes_fiado[id].saldoDevedor, 75);
+    assert.equal(Object.keys(eng.data.fiado_movimentos[id]).length, 1);
+    await ctx.criarEntrega();
+    assert.ok(Object.values(eng.data.entregas).some(e => e.taxa === 20 && e.cliente === "Cliente"), login + avisos);
+    assert.equal(a.operadorPostoAtual(), null);
+    assert.ok(Object.values(eng.data.logs).some(log => log.acao === "Editou cliente do fiado"));
+  }
+});
+
+test("turno filtrado não libera venda fiada ou recebimento a pessoais e Shopping", async () => {
+  for (const login of ["juan", "jota", "laryssa", "shopping"]) {
+    const loja = limitados[login];
+    const { eng, a, auth } = await ambiente(login, loja);
+    const dia = a.diaIsoHoje();
+    const base = "caixa_turno/" + loja + "/" + dia;
+    const turno = eng.data.caixa_turno[loja][dia];
+    turno.vendas = { credito: { tipo: "misto", temFiado: true }, pix: { tipo: "pix", temFiado: false } };
+    assertDenied(() => eng.read(base, auth));
+    assertDenied(() => eng.read(base + "/vendas", auth));
+    assertDenied(() => eng.read(base + "/vendas/credito", auth));
+    assertDenied(() => eng.read(base + "/fiado_recebimentos", auth));
+    assert.equal(eng.read(base + "/vendas/pix", auth).tipo, "pix");
+  }
 });
