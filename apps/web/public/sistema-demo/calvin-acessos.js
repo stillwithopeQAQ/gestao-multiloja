@@ -225,11 +225,14 @@
         if (!estado.carregado || semEscopoLoja()) return false;
         if (aba === 'backup' || aba === 'atividades') return ehDavi();
         if (aba === 'funcionarios') return ehAdmin();
+        if (aba === 'fiado' && !podeFiadoDireto()) return false;
+        if (aba === 'entregas' && !podeEntregas()) return false;
         const permitidas = ABAS_POR_PAPEL[estado.papel] || [];
         return permitidas.includes(aba);
     }
-    // Fiado direto liberado para admins, operacional total e posto Atacado (Loja 2); bloqueado no Shopping e para Jota/Juan/Laryssa pessoais.
+    // Fiado direto e Entregas liberados para admins, operacional total e posto Atacado (Loja 2); bloqueados no Shopping e para Jota/Juan/Laryssa pessoais.
     function podeFiadoDireto() { return ehFullOp() || (ehPosto() && estado.lojas.includes('2')); }
+    function podeEntregas() { return ehFullOp() || (ehPosto() && estado.lojas.includes('2')); }
     function podeFiadoNoPostoAtacado() { return false; }
     function podeVerRelatorios() { return ehFullOp() || estado.papel === 'chopp'; }
     function podeVerCustosMargem() { return ehFullOp() || estado.papel === 'chopp'; }
@@ -552,6 +555,7 @@
         podeVerLoja,
         podeAbaModulo,
         podeFiadoDireto,
+        podeEntregas,
         podeFiadoNoPostoAtacado,
         podeVerRelatorios,
         podeVerCustosMargem,

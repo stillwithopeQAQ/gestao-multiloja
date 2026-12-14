@@ -5934,6 +5934,7 @@
             renderFechamento(); // Fechamento do Dia e Fechamentos Anteriores são por loja; ao trocar de loja (calvin/davi), recalcula para a loja nova
             renderFechamentos();
             carregarFiado();
+            renderClienteFiadoSelect();
             carregarDevolucoes();
             carregarConsertos();
             carregarPedidos();
@@ -7203,7 +7204,7 @@
             if (!p) return;
             mostrarSecao('pedidos');
             document.getElementById('modeloPedido').value = p.nome;
-            document.getElementById('valorPedido').value = temCusto(p) ? p.custo : '';
+            document.getElementById('valorPedido').value = (CalvinAcessos.podeVerCustosMargem() && temCusto(p)) ? p.custo : '';
             document.getElementById('qtdPedido').value = Math.max(1, minimoDe(p) * 2 - p.quantidade);
             document.getElementById('modeloPedido').focus();
             avisar('Confira os dados e toque em "Criar Pedido".', 'info');
@@ -7696,7 +7697,7 @@
             const sel = document.getElementById('clienteVenda');
             if (!sel) return;
             const atual = sel.value;
-            const lista = Object.entries(cacheFiado).filter(([, c]) => String(c.loja || '2') === lojaAtual).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+            const lista = Object.entries(cacheFiado).filter(([, c]) => c && String(c.loja || '2') === lojaAtual).sort((a, b) => String(a[1].nome || '').localeCompare(String(b[1].nome || '')));
             sel.innerHTML = '<option value="" disabled selected>Cliente do fiado</option>' +
                 lista.map(([k, c]) => `<option value="${k}">${esc(c.nome)} · ${esc(telFiado(c))}${c.saldoDevedor > 0 ? ' · deve ' + brl(c.saldoDevedor) : ''}${valeDe(c) > 0 ? ' · vale ' + brl(valeDe(c)) : ''}</option>`).join('');
             sel.value = cacheFiado[atual] ? atual : '';
@@ -7885,7 +7886,8 @@
             // gravam diretamente no turno ativo da própria loja (sem acesso a vendas históricas/faturamento),
             // com operador obrigatório da lista cadastrada nos postos e suporte a fiado nos postos.
             if (CalvinAcessos.usaTurnoCaixa()) {
-                if (entrega) return avisar('Entregas não são permitidas nesta conta.');
+                if (entrega && !CalvinAcessos.podeEntregas()) return avisar('Entregas não são permitidas nesta conta.');
+                if (valorVale > 0) return avisar('Uso de vale exige uma conta gerencial.');
                 const opInfo = await CalvinAcessos.garantirOperadorPosto({ loja: lojaAtual, abrirDialogo, avisar, db, funcionarios: cacheFuncionarios, acao: 'Finalizar venda (' + brl(totalCobrado) + ')' });
                 if (!opInfo.ok) return;
                 finalizando = true;
@@ -7919,6 +7921,7 @@
                         temVale: valorVale > 0,
                         descontoEspecial: false,
                         ...(cliente ? { cliente: cliente.nome, clienteId } : {}),
+                        ...(entrega ? { entregaId: String(id), frete: entrega.frete, freteForma: entrega.forma } : {}),
                         loja: lojaAtual,
                         status: 'ativa',
                         vendedor: opInfo.operadorNome,
@@ -7933,6 +7936,16 @@
                     };
                     const updates = {};
                     updates['caixa_turno/' + lojaAtual + '/' + diaIso + '/vendas/' + id] = vendaTurno;
+                    if (entrega) {
+                        updates['entregas/' + id] = {
+                            cliente: entrega.cliente, endereco: entrega.endereco, telefone: entrega.telefone || '',
+                            entregador: entrega.entregador, entregadorId: entrega.entregadorId || '',
+                            taxa: entrega.frete, comissao: entrega.frete, status: 'entregue', comissaoPaga: false,
+                            loja: lojaAtual, vendaId: String(id), venda: `${resumo} · ${brl(totalCobrado)}`, data,
+                            posto: opInfo.posto, operadorUid: CalvinAcessos.uidAtual(), operadorNome: opInfo.operadorNome,
+                            ...(opInfo.operadorId ? { operadorId: opInfo.operadorId } : {}),
+                        };
+                    }
                     for (const it of itens) {
                         const curQtd = Number(cacheProdutos[it.produtoId]?.quantidade) || 0;
                         const novaQtd = curQtd - it.quantidade;
@@ -7970,7 +7983,7 @@
                             tipo: 'divida',
                             acao: 'Lançou venda no fiado (posto)',
                             valor: dividaFiado,
-                            peca: resumo,
+                            peca: freteNoFiado > 0 ? `${resumo} + entrega (${brl(freteNoFiado)})` : resumo,
                             vendaId: String(id),
                             operacaoId: 'venda_' + id,
                             posto: opInfo.posto,
@@ -7978,8 +7991,9 @@
                     }
                     document.getElementById('clienteVenda').value = '';
                     limparCarrinho(id);
-                    avisar(dividaFiado > 0 && cliente ? `Venda de ${brl(totalCobrado)} registrada. ${brl(dividaFiado)} lançado no fiado de ${cliente.nome}.` : `Venda de ${brl(totalCobrado)} registrada.`, 'ok');
-                    cxFim(totalCobrado, formasTxt, cliente || null, null, id);
+                    if (entrega) avisar(`Entrega registrada: repasse de ${brl(entrega.frete)} ao entregador ${entrega.entregador}.`, 'ok');
+                    avisar(dividaFiado > 0 && cliente ? `Venda de ${brl(totalCobrado)} registrada. ${brl(dividaFiado)} lançado no fiado de ${cliente.nome}${freteNoFiado > 0 ? ' (com o frete)' : ''}.` : `Venda de ${brl(totalCobrado)} registrada.`, 'ok');
+                    cxFim(totalCobrado, formasTxt, cliente || null, entrega || null, id);
                 } catch (err) {
                     avisar('Não foi possível registrar a venda: ' + (err?.code || err?.message || 'erro de permissão'));
                 } finally {
@@ -10017,20 +10031,35 @@
                 const deltas = new Map();
                 if (reg.tipo === 'troca') deltas.set(reg.novoProdutoId, -reg.novoQtd);
                 if (reg.voltouEstoque) deltas.set(reg.produtoId, (deltas.get(reg.produtoId) || 0) + reg.quantidade);
-                if (deltas.size && !(await transacaoDevolucao('produtos', banco => {
-                    if (!banco) return banco;
-                    for (const [pid, delta] of deltas) {
-                        const p = banco[pid];
-                        if (!p || lojaDoProduto(p) !== reg.loja || (!p.devolucoesAplicadas?.[id] && p.quantidade + delta < 0)) return;
-                    }
-                    for (const [pid, delta] of deltas) {
-                        const p = banco[pid];
-                        if (p.devolucoesAplicadas?.[id]) continue;
-                        p.quantidade += delta;
-                        p.devolucoesAplicadas = { ...p.devolucoesAplicadas, [id]:true };
-                    }
-                    return banco;
-                }))) return false;
+                if (deltas.size && CalvinAcessos.podeEditarEstoque()) {
+                    if (CalvinAcessos.ehPosto()) {
+                        for (const [pid, delta] of deltas) {
+                            const okProd = await transacaoDevolucao('produtos/' + pid, p => {
+                                if (!p || lojaDoProduto(p) !== reg.loja) return;
+                                if (p.devolucoesAplicadas?.[id]) return p;
+                                if ((Number(p.quantidade) || 0) + delta < 0) return;
+                                p.quantidade = (Number(p.quantidade) || 0) + delta;
+                                p.devolucoesAplicadas = { ...p.devolucoesAplicadas, [id]: true };
+                                return p;
+                            });
+                            if (!okProd) return false;
+                            await db.ref('catalogo_caixa/' + reg.loja + '/' + pid + '/quantidade').set(okProd.quantidade).catch(() => {});
+                        }
+                    } else if (!(await transacaoDevolucao('produtos', banco => {
+                        if (!banco) return banco;
+                        for (const [pid, delta] of deltas) {
+                            const p = banco[pid];
+                            if (!p || lojaDoProduto(p) !== reg.loja || (!p.devolucoesAplicadas?.[id] && p.quantidade + delta < 0)) return;
+                        }
+                        for (const [pid, delta] of deltas) {
+                            const p = banco[pid];
+                            if (p.devolucoesAplicadas?.[id]) continue;
+                            p.quantidade += delta;
+                            p.devolucoesAplicadas = { ...p.devolucoesAplicadas, [id]: true };
+                        }
+                        return banco;
+                    }))) return false;
+                }
                 const plano = reg.planoFiado;
                 let efeito;
                 if (plano) {
@@ -10108,23 +10137,36 @@
             const ts = Date.now(), conta = usuarioAtual, id = ts + '_' + Math.random().toString(36).slice(2);
             const pendente = { ...reg, ts, status:'pendente' };
             try {
-                const venda = it.vendaId ? (await db.ref('vendas/' + it.vendaId).once('value')).val() : null;
+                const venda = it.vendaId
+                    ? (CalvinAcessos.usaTurnoCaixa() ? (cacheVendas[it.vendaId] || null) : (await db.ref('vendas/' + it.vendaId).once('value')).val())
+                    : null;
                 if (it.vendaId && (!venda || !ativa(venda) || venda.loja !== reg.loja)) return avisar('A venda de origem mudou. Selecione novamente.');
                 const vendidos = venda?.itens?.filter(p => p.produtoId === it.produtoId).reduce((t,p) => t + p.quantidade,0) || 0;
-                const banco = await transacaoDevolucao('devolucoes', registros => {
-                    if (usuarioAtual !== conta || lojaAtual !== reg.loja || !podeAba('devolucoes')) return;
-                    registros ||= {};
-                    const anteriores = Object.values(registros).filter(d => d.loja === reg.loja && d.vendaId === reg.vendaId);
-                    if (anteriores.some(d => d.status === 'pendente' && d.produtoId === reg.produtoId)) return;
+                if (CalvinAcessos.usaTurnoCaixa()) {
+                    const anteriores = [...Object.values(cacheDevolucoes), ...Object.values(devolucoesPendentes)].filter(d => d && d.loja === reg.loja && d.vendaId === reg.vendaId);
+                    if (anteriores.some(d => d.status === 'pendente' && d.produtoId === reg.produtoId)) return avisar('Já existe uma devolução pendente para este item.');
                     if (venda) {
                         const quantidade = anteriores.filter(d => d.produtoId === reg.produtoId).reduce((t,d) => t + Number(d.quantidade || 0),0);
                         const valor = anteriores.reduce((t,d) => t + Number((d.tipo === 'troca' ? d.valorItem : d.valor) || 0),0);
-                        if (quantidade + qtd > vendidos || valor + valorItem > (Number(venda.valor) || 0) + (Number(venda.frete) || 0) + 0.004) return;
+                        if (quantidade + qtd > vendidos || valor + valorItem > (Number(venda.valor) || 0) + (Number(venda.frete) || 0) + 0.004) return avisar('O limite da venda mudou. Confira as devoluções.');
                     }
-                    registros[id] = pendente;
-                    return registros;
-                });
-                if (!banco?.[id]) return avisar('Já existe uma pendência ou o limite da venda mudou. Confira as devoluções.');
+                    await db.ref('devolucoes/' + id).set(pendente);
+                } else {
+                    const banco = await transacaoDevolucao('devolucoes', registros => {
+                        if (usuarioAtual !== conta || lojaAtual !== reg.loja || !podeAba('devolucoes')) return;
+                        registros ||= {};
+                        const anteriores = Object.values(registros).filter(d => d.loja === reg.loja && d.vendaId === reg.vendaId);
+                        if (anteriores.some(d => d.status === 'pendente' && d.produtoId === reg.produtoId)) return;
+                        if (venda) {
+                            const quantidade = anteriores.filter(d => d.produtoId === reg.produtoId).reduce((t,d) => t + Number(d.quantidade || 0),0);
+                            const valor = anteriores.reduce((t,d) => t + Number((d.tipo === 'troca' ? d.valorItem : d.valor) || 0),0);
+                            if (quantidade + qtd > vendidos || valor + valorItem > (Number(venda.valor) || 0) + (Number(venda.frete) || 0) + 0.004) return;
+                        }
+                        registros[id] = pendente;
+                        return registros;
+                    });
+                    if (!banco?.[id]) return avisar('Já existe uma pendência ou o limite da venda mudou. Confira as devoluções.');
+                }
                 devolucoesPendentes[id] = pendente;
                 if (!(await concluirDevolucaoPendente(id, pendente))) throw new Error('pendente');
                 Object.assign(reg, cacheDevolucoes[id]);
@@ -10687,7 +10729,8 @@
             return { entregador: sel.options[sel.selectedIndex].text, entregadorId: sel.value };
         }
 
-        function criarEntrega() {
+        async function criarEntrega() {
+            if (!CalvinAcessos.podeEntregas()) return avisar('Entregas não são permitidas nesta conta.');
             const cliente = document.getElementById('clienteEntrega').value.trim();
             const valorTxt = document.getElementById('valorEntrega').value;
             const frete = valorTxt === '' ? NaN : parseFloat(valorTxt);
@@ -10696,20 +10739,32 @@
             if (isNaN(frete) || frete < 0) return avisar('Digite o valor da entrega.');
             const mot = motoristaEscolhido(document.getElementById('entregadorEntrega'));
             if (!mot) return avisar('Escolha o motorista.');
+            const opInfo = await CalvinAcessos.garantirOperadorPosto({ loja: lojaAtual, abrirDialogo, avisar, db, funcionarios: cacheFuncionarios, acao: 'Registrar entrega (' + brl(frete) + ')' });
+            if (!opInfo || !opInfo.ok) return;
             const agora = new Date();
             let quando = agora;
             if (dataCampo) { const [y, m, d] = dataCampo.split('-').map(Number); quando = new Date(y, m - 1, d, agora.getHours(), agora.getMinutes(), agora.getSeconds()); }
-            if (travar('entrega')) return; // clique duplo não registra duas vezes
-            db.ref('entregas/' + Date.now()).set({
-                cliente, endereco: '', telefone: '', ...mot, loja: lojaAtual,
-                taxa: frete, comissao: frete, status: 'entregue', comissaoPaga: false, data: quando.toLocaleString('pt-BR')
-            });
-            document.getElementById('clienteEntrega').value = '';
-            document.getElementById('valorEntrega').value = '';
-            document.getElementById('dataEntrega').value = isoDia(new Date());
-            logAcao('Registrou entrega', `${cliente} · ${brl(frete)} · ${quando.toLocaleDateString('pt-BR')}`);
-            avisar('Entrega registrada.', 'ok');
-            document.getElementById('clienteEntrega').focus();
+            if (travar('entrega')) { CalvinAcessos.limparOperadorPosto(); return; } // clique duplo não registra duas vezes
+            try {
+                await db.ref('entregas/' + Date.now()).set({
+                    cliente, endereco: '', telefone: '', ...mot, loja: lojaAtual,
+                    taxa: frete, comissao: frete, status: 'entregue', comissaoPaga: false, data: quando.toLocaleString('pt-BR'),
+                    posto: CalvinAcessos.postoAtual(),
+                    operadorUid: CalvinAcessos.uidAtual(),
+                    operadorNome: opInfo.operadorNome || usuarioAtual,
+                    ...(opInfo.operadorId ? { operadorId: opInfo.operadorId } : {}),
+                });
+                document.getElementById('clienteEntrega').value = '';
+                document.getElementById('valorEntrega').value = '';
+                document.getElementById('dataEntrega').value = isoDia(new Date());
+                logAcao('Registrou entrega', `${cliente} · ${brl(frete)} · ${quando.toLocaleDateString('pt-BR')}` + (opInfo.operadorNome ? ` · operador ${opInfo.operadorNome}` : ''));
+                avisar('Entrega registrada.', 'ok');
+                document.getElementById('clienteEntrega').focus();
+            } catch (err) {
+                avisar('Não foi possível registrar a entrega: ' + (err?.code || err?.message || 'erro'));
+            } finally {
+                CalvinAcessos.limparOperadorPosto();
+            }
         }
 
         // Entregas de uma semana (segunda a sábado; o domingo anterior entra junto)
@@ -11066,7 +11121,7 @@
             if (isNaN(valor) || valor <= 0) return avisar('Digite um valor válido!');
 
             const opInfo = await CalvinAcessos.garantirOperadorPosto({ loja: lojaAtual, abrirDialogo, avisar, db, funcionarios: cacheFuncionarios, acao: 'Adicionar despesa (' + brl(valor) + ')' });
-            if (!opInfo) return;
+            if (!opInfo || !opInfo.ok) return;
             if (travar('despesa')) { CalvinAcessos.limparOperadorPosto(); return; } // clique duplo não lança duas vezes
             try {
                 const payload = {
@@ -12306,12 +12361,27 @@
                     const ativo = s && s.val ? s.val() : null;
                     assinarTurno((ativo && ativo.dia) || diaIso);
                 }));
+                const rConsB = db.ref('consertos');
+                registrarOuvinte(rConsB, rConsB.on('value', s => {
+                    cacheConsertos = s.val() || {};
+                    Object.values(cacheConsertos).forEach(c => { if (c.status === 'entregue') c.status = 'concluido'; });
+                    carregarConsertos(); renderOsSelectPedido();
+                }));
+                const rPedB = db.ref('pedidos');
+                registrarOuvinte(rPedB, rPedB.on('value', s => { cachePedidos = s.val() || {}; carregarPedidos(); carregarConsertos(); }));
+                const rDevB = db.ref('devolucoes');
+                registrarOuvinte(rDevB, rDevB.on('value', s => {
+                    const v = s.val() || {};
+                    devolucoesPendentes = Object.fromEntries(Object.entries(v).filter(([, d]) => d && d.status === 'pendente'));
+                    cacheDevolucoes = Object.fromEntries(Object.entries(v).filter(([, d]) => d && d.status !== 'pendente'));
+                    carregarDevolucoes(); renderItensDev();
+                }));
                 mudarLoja();
                 return;
             }
 
-            // Postos (Atacado e Shopping): caixa do turno ativo + fiado + estoque + funcionários (para seleção obrigatória do operador).
-            // NUNCA assinam vendas históricas, fechamentos históricos, despesas, relatórios ou faturamento da empresa.
+            // Postos (Atacado e Shopping): caixa do turno ativo + módulos liberados da respectiva loja + funcionários (para operador, despesas e motoristas).
+            // NUNCA assinam vendas históricas, fechamentos históricos, relatórios ou faturamento da empresa.
             if (CalvinAcessos.ehPosto()) {
                 const lj = lojasUser[0];
                 const diaIso = CalvinAcessos.diaIsoHoje();
@@ -12323,20 +12393,57 @@
                     renderCategorias();
                     renderListaProdutosVenda();
                     aoEscolherProdutoCaixa();
+                    renderItensDev();
                     document.dispatchEvent(new Event('calvin:estoque'));
                 }));
                 const rCat = db.ref('categorias');
                 registrarOuvinte(rCat, rCat.on('value', s => { cacheCategorias = s.val() || {}; renderCategorias(); }));
-                const rFiado = db.ref('clientes_fiado');
-                registrarOuvinte(rFiado, rFiado.on('value', s => {
-                    cacheFiado = s.val() || {};
-                    carregarFiado();
-                    renderClienteFiadoSelect();
+                if (CalvinAcessos.podeFiadoDireto()) {
+                    const rFiado = db.ref('clientes_fiado');
+                    registrarOuvinte(rFiado, rFiado.on('value', s => {
+                        cacheFiado = s.val() || {};
+                        carregarFiado();
+                        renderClienteFiadoSelect();
+                        renderStats();
+                        renderFechamento();
+                        renderCxResumo();
+                    }));
+                }
+                if (CalvinAcessos.podeEntregas()) {
+                    const rEnt = db.ref('entregas');
+                    registrarOuvinte(rEnt, rEnt.on('value', s => {
+                        cacheEntregas = s.val() || {};
+                        renderStats();
+                        carregarEntregas();
+                    }));
+                }
+                const rDesp = db.ref('despesas');
+                registrarOuvinte(rDesp, rDesp.on('value', s => {
+                    cacheDespesas = s.val() || {};
+                    renderDespesas();
                     renderFechamento();
-                    renderCxResumo();
+                }));
+                const rCons = db.ref('consertos');
+                registrarOuvinte(rCons, rCons.on('value', s => {
+                    cacheConsertos = s.val() || {};
+                    Object.values(cacheConsertos).forEach(c => { if (c.status === 'entregue') c.status = 'concluido'; });
+                    carregarConsertos(); renderOsSelectPedido(); renderStats();
+                }));
+                const rPed = db.ref('pedidos');
+                registrarOuvinte(rPed, rPed.on('value', s => { cachePedidos = s.val() || {}; carregarPedidos(); carregarConsertos(); }));
+                const rDev = db.ref('devolucoes');
+                registrarOuvinte(rDev, rDev.on('value', s => {
+                    const v = s.val() || {};
+                    devolucoesPendentes = Object.fromEntries(Object.entries(v).filter(([, d]) => d && d.status === 'pendente'));
+                    cacheDevolucoes = Object.fromEntries(Object.entries(v).filter(([, d]) => d && d.status !== 'pendente'));
+                    renderFechamento(); carregarDevolucoes(); renderItensDev();
                 }));
                 const rFunc = db.ref('funcionarios');
-                registrarOuvinte(rFunc, rFunc.on('value', s => { cacheFuncionarios = s.val() || {}; renderBarraOperadorPosto(); }));
+                registrarOuvinte(rFunc, rFunc.on('value', s => {
+                    cacheFuncionarios = s.val() || {};
+                    carregarFuncionarios();
+                    renderBarraOperadorPosto();
+                }));
                 let turnoRef = null, turnoCb = null;
                 const assinarTurno = diaAlvo => {
                     if (turnoRef && turnoCb) { try { turnoRef.off('value', turnoCb); } catch {} }
