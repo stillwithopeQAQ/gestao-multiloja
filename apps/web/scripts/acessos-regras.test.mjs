@@ -887,4 +887,34 @@ test("OS: numeração sequencial por ano (2026-NNN / 2027-001), CPF formatado op
   assert.ok(urlWhats.startsWith("https://wa.me/5521999998888?text="), "link wa.me válido");
   assert.ok(textoDecodificado.includes("pronto para retirada"), "mensagem informa que está pronto");
   assert.ok(!textoDecodificado.includes("2026-004") && !textoDecodificado.includes("OS"), "mensagem não exibe número da OS");
+
+  // Valida impressão de 1 OS (meia folha) e 2 OS juntas (100% da folha A4)
+  const areaFake = { id: "areaImpressao", innerHTML: "" };
+  let printChamado = 0;
+  Object.assign(ctx, {
+    LOJA_OS_IMPRESSA: "Cal Cell",
+    MARCA_OS: "<svg></svg>",
+    GARANTIA_OS: "<div>Garantia</div>",
+    LOGO_OS: () => "<div>CAL CELL</div>",
+    esc: s => String(s ?? ""),
+    brl: n => "R$ " + Number(n || 0).toFixed(2),
+    setTimeout: fn => fn(),
+    window: { open: url => { urlWhats = url; }, print: () => { printChamado++; } },
+    document: {
+      getElementById: id => (id === "areaImpressao" ? areaFake : null),
+      querySelectorAll: () => [],
+    },
+    osSelecionadasImpressao: [],
+  });
+  vm.runInContext(["montarFolhaOS", "imprimirOS", "imprimirDuasOS"].map(inline).join("\n"), ctx);
+
+  eng.data.consertos["os_segunda"] = {
+    numeroOS: "2026-005", nome: "Carlos", telefone: "(21) 98888-7777", marca: "Samsung", modelo: "A54", defeito: "Bateria", data: "15/12/2026, 11:00:00",
+  };
+  ctx.imprimirOS("os_pronta");
+  assert.equal((areaFake.innerHTML.match(/class="io-folha/g) || []).length, 1, "impressão simples gera 1 meia folha");
+  ctx.imprimirDuasOS(["os_pronta", "os_segunda"]);
+  assert.equal((areaFake.innerHTML.match(/class="io-folha/g) || []).length, 2, "impressão dupla gera 2 OS na mesma folha A4");
+  assert.ok(areaFake.innerHTML.includes("io-segunda") && areaFake.innerHTML.includes("Maria") && areaFake.innerHTML.includes("Carlos"), "ambas as OS aparecem na folha A4 completa");
+  assert.equal(printChamado, 2);
 });

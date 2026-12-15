@@ -2007,21 +2007,26 @@
         .cob-ver { display: flex; justify-content: center; margin-top: 12px; }
         .cob-ver button { padding: 8px 18px; font-size: 13px; }
 
-        /* Botões rápidos (chips) no cadastro de OS */
+        /* Botões rápidos (chips) no cadastro de OS e barra de impressão dupla */
         .os-campo-bloco { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
         .os-chips { display: flex; flex-wrap: wrap; gap: 6px; }
         .os-chip { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunk); color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1.2; min-height: 30px; }
         .os-chip:hover { border-color: var(--red); }
         .os-chip.ativo { background: var(--red); border-color: var(--red); color: #fff; }
+        .os-dupla-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin: 10px 0; border: 1px dashed var(--line); border-radius: 10px; background: var(--sunk); font-size: 13px; }
+        .os-dupla-bar .os-dupla-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .os-check-cell { width: 34px; text-align: center; }
+        .os-check { width: 18px; height: 18px; accent-color: var(--red); cursor: pointer; }
 
-        /* Impressão da OS (meia folha A4 · 2 vias lado a lado no topo): só aparece na hora de imprimir */
+        /* Impressão da OS (meia folha A4 ou 2 OS em 100% da folha A4): só aparece na hora de imprimir */
         #areaImpressao { display: none; }
         @media print {
             @page { size: A4 portrait; margin: 0; }
             body > *:not(#areaImpressao) { display: none !important; }
             body { background: #fff !important; display: block !important; height: auto !important; }
             #areaImpressao { display: block !important; color: #1b1516; font: 500 8.5px/1.35 'Inter', system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .io-folha { width: 210mm; height: 148mm; padding: 7mm 8mm; box-sizing: border-box; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 0; border-bottom: 1px dashed #b5acad; }
+            .io-folha { width: 210mm; height: 148mm; padding: 7mm 8mm; box-sizing: border-box; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 0; border-bottom: 1px dashed #b5acad; break-inside: avoid; page-break-inside: avoid; }
+            .io-folha.io-segunda { border-bottom: none; }
             .io-via { display: flex; flex-direction: column; min-width: 0; }
             .io-via-loja { padding-right: 6mm; border-right: 1.2px dashed #9e9596; }
             .io-via-cli { padding-left: 6mm; }
@@ -3493,10 +3498,18 @@
                         <input type="search" id="buscaOS" placeholder="Buscar por OS, cliente, CPF, telefone ou modelo" oninput="carregarConsertos()">
                     </div>
                     <div class="pills os-filtros" id="osFiltros" role="group" aria-label="Filtrar por status"></div>
+                    <div class="os-dupla-bar" id="osBarraDupla">
+                        <span><strong>Usar 100% da folha A4:</strong> marque 2 OS na caixinha à esquerda para imprimir as duas juntas na mesma folha.</span>
+                        <div class="os-dupla-acoes">
+                            <button type="button" id="btnImprimirDuasOS" onclick="imprimirDuasOS()" disabled>Imprimir 2 OS na folha (0/2)</button>
+                            <button type="button" class="btn-ghost" id="btnLimparSelecaoOS" onclick="limparSelecaoOS()" hidden>Limpar</button>
+                        </div>
+                    </div>
                     <p class="resumo-linha" id="osVazio" hidden>Nenhuma OS encontrada.</p>
                     <table id="tabelaOS">
                         <thead>
                             <tr>
+                                <th class="os-check-cell" title="Marcar até 2 OS para imprimir na mesma folha">2×</th>
                                 <th>OS</th>
                                 <th>Cliente</th>
                                 <th>Modelo</th>
@@ -10698,15 +10711,20 @@
             lista = lista.reverse();
 
             document.getElementById('osVazio').hidden = lista.length > 0;
+            // Remove da seleção qualquer OS que não exista mais no cache
+            osSelecionadasImpressao = osSelecionadasImpressao.filter(k => Boolean(cacheConsertos[k]));
+            atualizarBarraDuplaOS();
             tabela.innerHTML = lista.map(([key, c]) => {
                 const pecas = Object.values(cachePedidos).filter(p => p.osId === key)
                     .map(p => `<br><small class="muted">${esc(p.modelo)} · ${p.status === 'recebido' ? 'já chegou' : 'a caminho'}</small>`).join('');
                 const opcoes = STATUS_OS.map(s => `<option value="${s.v}" class="st-${s.v}"${c.status === s.v ? ' selected' : ''}>${s.rotulo}</option>`).join('');
                 const aparelhoTxt = [c.marca, c.modelo].filter(Boolean).join(' ');
+                const marcada = osSelecionadasImpressao.includes(key);
                 const btnWhats = c.status === 'pronto'
                     ? ` <button type="button" class="btn-cobrar" onclick="avisarProntoOS('${key}')">${ICONE_WHATS}Avisar no WhatsApp</button>`
                     : '';
                 return `<tr class="linha-st st-${esc(c.status)}">
+                    <td class="os-check-cell"><input type="checkbox" class="os-check" aria-label="Selecionar OS ${esc(c.numeroOS)} para imprimir 2 na folha"${marcada ? ' checked' : ''} onchange="alternarSelecaoOS('${key}', this)"></td>
                     <td>${esc(c.numeroOS)}</td>
                     <td>${esc(c.nome)}<br><small class="muted">${esc(c.telefone || '-')}${c.cpf ? ' · CPF ' + esc(c.cpf) : ''}</small></td>
                     <td>${esc(aparelhoTxt || c.modelo)}</td>
@@ -10841,9 +10859,43 @@
         const GARANTIA_OS = '<div class="io-gar"><b>Garantia</b><br>*Tela: garantia de 90 dias, não cobre peça danificada (quebrada, arranhada ou molhada).<br>*Bateria: garantia de 90 dias, não cobre bateria furada/rasgada.<br>*Dock: garantia de 90 dias, a peça não pode estar oxidada, apenas defeito de peça.</div>';
         const LOGO_OS = t => `<div class="io-logo">${MARCA_OS}<span>CAL <b>CELL</b></span></div>`;
 
-        function imprimirOS(key) {
-            const c = cacheConsertos[key];
-            if (!c) return;
+        let osSelecionadasImpressao = [];
+
+        function atualizarBarraDuplaOS() {
+            const btn = document.getElementById('btnImprimirDuasOS');
+            const limpar = document.getElementById('btnLimparSelecaoOS');
+            const qtd = osSelecionadasImpressao.length;
+            if (btn) {
+                btn.disabled = qtd !== 2;
+                btn.textContent = qtd === 2 ? 'Imprimir 2 OS na mesma folha (2/2)' : `Imprimir 2 OS na folha (${qtd}/2)`;
+            }
+            if (limpar) limpar.hidden = qtd === 0;
+        }
+
+        function alternarSelecaoOS(key, input) {
+            const idx = osSelecionadasImpressao.indexOf(key);
+            if (input && input.checked) {
+                if (idx === -1) {
+                    if (osSelecionadasImpressao.length >= 2) {
+                        input.checked = false;
+                        avisar('Já existem 2 OS marcadas. Clique em "Imprimir 2 OS na mesma folha" ou desmarque uma.', 'warn');
+                        return;
+                    }
+                    osSelecionadasImpressao.push(key);
+                }
+            } else if (idx !== -1) {
+                osSelecionadasImpressao.splice(idx, 1);
+            }
+            atualizarBarraDuplaOS();
+        }
+
+        function limparSelecaoOS() {
+            osSelecionadasImpressao = [];
+            document.querySelectorAll('#tabelaOS .os-check').forEach(cb => { cb.checked = false; });
+            atualizarBarraDuplaOS();
+        }
+
+        function montarFolhaOS(c, segundaMetade = false) {
             const v = x => esc(x || '') || '&nbsp;';
             const campo = (rot, val, s) => `<div class="io-c io-s${s}"><small>${rot}</small><span>${v(val)}</span></div>`;
             const [dia, hora] = String(c.data || '').split(', ');
@@ -10851,7 +10903,7 @@
             const valor = Number(c.valor) || 0;
             const num = esc(c.numeroOS || '');
             const aparelho = [c.marca, c.modelo].filter(Boolean).join(' ').trim();
-            const html = `<div class="io-folha">
+            return `<div class="io-folha${segundaMetade ? ' io-segunda' : ''}">
                 <div class="io-via io-via-loja">
                     <div class="io-cab">${LOGO_OS()}<div class="io-loja">${LOJA_OS_IMPRESSA}</div></div>
                     <div class="io-osl"><b>OS ${num} · Via da loja</b><span>${quando}</span></div>
@@ -10881,10 +10933,29 @@
                     <div class="io-ass"><span>Atendente</span><span>Data: ${esc(dia || '')}</span></div>
                 </div>
             </div>`;
+        }
+
+        function imprimirOS(key) {
+            const c = cacheConsertos[key];
+            if (!c) return;
             let area = document.getElementById('areaImpressao');
             if (!area) { area = document.createElement('div'); area.id = 'areaImpressao'; document.body.appendChild(area); }
-            area.innerHTML = html;
+            area.innerHTML = montarFolhaOS(c, false);
             logAcao('Imprimiu OS', `${c.numeroOS} · ${c.nome}`);
+            setTimeout(() => window.print(), 50);
+        }
+
+        function imprimirDuasOS(keys) {
+            const lista = Array.isArray(keys) ? keys : osSelecionadasImpressao;
+            const itens = lista.map(k => cacheConsertos[k]).filter(Boolean);
+            if (itens.length !== 2) {
+                return avisar('Marque exatamente 2 OS na lista para imprimir na mesma folha A4.');
+            }
+            let area = document.getElementById('areaImpressao');
+            if (!area) { area = document.createElement('div'); area.id = 'areaImpressao'; document.body.appendChild(area); }
+            area.innerHTML = montarFolhaOS(itens[0], false) + montarFolhaOS(itens[1], true);
+            logAcao('Imprimiu 2 OS na folha', `${itens[0].numeroOS} + ${itens[1].numeroOS}`);
+            if (!Array.isArray(keys)) limparSelecaoOS();
             setTimeout(() => window.print(), 50);
         }
         // ENTREGAS: o cliente paga o frete à loja e a loja repassa ao entregador (sem lucro).
