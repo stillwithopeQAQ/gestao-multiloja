@@ -274,7 +274,7 @@ const rules = {
       ".read": leituraLoja(somenteAtacado),
       $id: {
         ".read": somenteAtacado("data.child('loja').val()"),
-        ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.exists() ? data.child('loja').val() : newData.child('loja').val()")}) && newData.exists()`,
+        ".write": `(${IS_FULL_OP} || ${somenteAtacado("(data.exists() ? data.child('loja').val() : newData.child('loja').val())")}) && newData.exists()`,
         ".validate":
           "newData.hasChildren(['nome', 'loja', 'saldoDevedor']) && newData.child('nome').isString() && newData.child('nome').val().length > 0 && (newData.child('loja').val() == '1' || newData.child('loja').val() == '2') && newData.child('saldoDevedor').isNumber() && newData.child('saldoDevedor').val() >= 0 && (!data.exists() || data.child('loja').val() == newData.child('loja').val())",
         saldoDevedor: {
