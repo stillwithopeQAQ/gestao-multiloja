@@ -217,7 +217,7 @@ const rules = {
               ".read": `${TURNO_ATIVO} && data.child('temFiado').val() == false && data.child('tipo').val() != 'fiado'`,
               ".write":
                 `(${IS_FULL_OP} && ((!data.exists() && newData.exists()) || (data.exists() && newData.exists() && data.child('status').val() == 'ativa' && newData.child('status').val() == 'cancelada' && newData.child('valor').val() == data.child('valor').val() && newData.child('loja').val() == data.child('loja').val() && newData.child('ts').val() == data.child('ts').val() && newData.child('canceladaPorUid').val() == auth.uid)))` +
-                ` || (${IS_POSTO_LOJA("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && !newData.hasChild('custoTotal') && newData.child('tipo').val() != 'vale' && newData.child('temVale').val() != true && ($loja == '2' || (newData.child('tipo').val() != 'fiado' && newData.child('temFiado').val() != true && !newData.hasChild('entregaId'))) && ${OPERADOR_AUDITORIA_OK("$loja")})` +
+                ` || (${IS_POSTO_LOJA("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && !newData.hasChild('custoTotal') && ($loja == '2' || (newData.child('tipo').val() != 'fiado' && newData.child('temFiado').val() != true && newData.child('tipo').val() != 'vale' && newData.child('temVale').val() != true && !newData.hasChild('entregaId'))) && ${OPERADOR_AUDITORIA_OK("$loja")})` +
                 ` || (${PODE_LOJA_CAIXA_PESSOAL("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia && !data.exists() && newData.exists() && newData.child('status').val() == 'ativa' && newData.child('tipo').val() != 'fiado' && newData.child('tipo').val() != 'vale' && newData.child('temFiado').val() != true && newData.child('temVale').val() != true && !newData.hasChild('entregaId') && newData.child('itens').hasChildren() && newData.child('descontoEspecial').val() != true && !newData.hasChild('custoTotal') && ${OPERADOR_AUDITORIA_OK("$loja")})`,
               itens: {
                 $item: {
@@ -226,7 +226,7 @@ const rules = {
               },
               pagamentos: {
                 $pag: {
-                  ".validate": `${IS_FULL_OP} || (newData.child('tipo').val() != 'vale' && (newData.child('tipo').val() != 'fiado' || ${somenteAtacado("$loja")}))`,
+                  ".validate": `${IS_FULL_OP} || ((newData.child('tipo').val() != 'vale' && newData.child('tipo').val() != 'fiado') || ${somenteAtacado("$loja")})`,
                 },
               },
               ".validate":
@@ -235,7 +235,7 @@ const rules = {
           },
           fiado_recebimentos: {
             $id: {
-              ".write": `(${IS_FULL_OP} || (${somenteAtacado("$loja")} && root.child('caixa_turno_ativo/' + $loja + '/dia').val() == $dia)) && ($loja == '1' || $loja == '2') && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("$loja")}`,
+              ".write": `(${IS_FULL_OP} || ${somenteAtacado("$loja")}) && ($loja == '1' || $loja == '2') && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("$loja")}`,
               ".validate":
                 "newData.hasChildren(['valor', 'forma', 'loja', 'posto', 'operadorUid', 'operadorNome', 'criadorUid', 'operacaoId', 'ts', 'data', 'tipo']) && newData.child('loja').val() == $loja && newData.child('operadorUid').val() == auth.uid && newData.child('valor').isNumber() && (newData.child('tipo').val() == 'recebimento_fiado' || newData.child('tipo').val() == 'estorno_recebimento_fiado') && newData.child('ts').val() == now",
             },
@@ -267,73 +267,34 @@ const rules = {
       },
     },
 
-    // Fiado: liberado para operacional total/admins e postos (com operador obrigatório da lista cadastrada).
-    // Estritamente bloqueado para contas pessoais limitadas (Jota, Juan, Laryssa).
-    // Histórico anterior imutável (append-only) e clientes nunca podem ser apagados.
+    // Fiado: permissão total para operacional total/admins e posto Atacado (Loja 2, com seleção obrigatória do funcionário na interface).
+    // Estritamente bloqueado para posto Shopping e contas pessoais limitadas (Jota, Juan, Laryssa).
     clientes_fiado: {
       ".indexOn": ["loja"],
       ".read": leituraLoja(somenteAtacado),
       $id: {
         ".read": somenteAtacado("data.child('loja').val()"),
-        ".write": `(${IS_FULL_OP} || (newData.child('loja').val() == '2' && ${IS_POSTO_LOJA("'2'")})) && !data.exists() && newData.exists()`,
+        ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.exists() ? data.child('loja').val() : newData.child('loja').val()")}) && newData.exists()`,
         ".validate":
-          "newData.exists() && newData.hasChildren(['nome', 'loja', 'saldoDevedor']) && newData.child('nome').isString() && newData.child('nome').val().length > 0 && (newData.child('loja').val() == '1' || newData.child('loja').val() == '2') && newData.child('saldoDevedor').isNumber() && newData.child('saldoDevedor').val() >= 0",
+          "newData.hasChildren(['nome', 'loja', 'saldoDevedor']) && newData.child('nome').isString() && newData.child('nome').val().length > 0 && (newData.child('loja').val() == '1' || newData.child('loja').val() == '2') && newData.child('saldoDevedor').isNumber() && newData.child('saldoDevedor').val() >= 0 && (!data.exists() || data.child('loja').val() == newData.child('loja').val())",
         saldoDevedor: {
-          ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}) && newData.isNumber() && newData.val() >= 0`,
+          ".validate": "newData.isNumber() && newData.val() >= 0",
         },
         valesHist: {
           $idVale: {
-            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
-            ".validate": "newData.child('valor').isNumber() && newData.child('valor').val() > 0 && newData.child('ts').val() == now && newData.child('operadorUid').val() == auth.uid && newData.child('anterior').val() == (data.parent().parent().child('vale').exists() ? data.parent().parent().child('vale').val() : 0)",
+            ".validate": "newData.child('valor').isNumber() && newData.child('valor').val() > 0",
           },
         },
         vale: {
-          ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}) && newData.isNumber() && newData.val() >= 0`,
-        },
-        ultimoContatoFiado: {
-          ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}) && newData.exists()`,
-        },
-        devolucoesAplicadas: {
-          $devId: {
-            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
-          },
+          ".validate": "newData.isNumber() && newData.val() >= 0",
         },
         nome: {
-          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
           ".validate": "newData.isString() && newData.val().length > 0",
-        },
-        endereco: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
-        telefone: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
-        observacoes: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
-        vencimento: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
-        limite: { ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}` },
-        atualizadoEm: {
-          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
-          ".validate": "newData.isNumber() && newData.val() == now",
-        },
-        atualizadoPorUid: {
-          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
-          ".validate": "newData.isString() && newData.val() == auth.uid",
-        },
-        atualizadoPorNome: {
-          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
-          ".validate": "newData.isString() && newData.val().length > 0",
-        },
-        atualizadoPosto: {
-          ".write": `${IS_FULL_OP} || ${somenteAtacado("data.parent().child('loja').val()")}`,
-          ".validate": "newData.val() == 'pessoal' || newData.val() == 'atacado' || newData.val() == 'shopping'",
-        },
-        estornosAplicados: {
-          $refId: {
-            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists()`,
-            ".validate": "newData.isString() && newData.val().length > 0",
-          },
         },
         historico: {
           $idx: {
-            ".write": `(${IS_FULL_OP} || ${somenteAtacado("data.parent().parent().child('loja').val()")}) && !data.exists() && newData.exists() && ${OPERADOR_AUDITORIA_OK("data.parent().parent().child('loja').val()")}`,
             ".validate":
-              "(!newData.hasChild('anterior') || newData.child('anterior').val() == data.parent().parent().child('saldoDevedor').val()) && newData.hasChildren(['tipo', 'valor', 'data', 'ts', 'operadorUid', 'operadorNome', 'criadorUid', 'posto']) && newData.child('operadorUid').val() == auth.uid && newData.child('valor').isNumber() && newData.child('valor').val() > 0 && newData.child('ts').val() == now",
+              "(!newData.hasChild('anterior') || data.exists() || newData.child('anterior').val() == data.parent().parent().child('saldoDevedor').val()) && newData.child('valor').isNumber() && newData.child('valor').val() > 0",
           },
         },
       },
@@ -436,6 +397,12 @@ const rules = {
     },
 
     consertos: registrosLoja(PODE_LOJA_BASICO),
+    contadores_os: {
+      $ano: {
+        ".read": `${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})`,
+        ".write": `(${IS_FULL_OP} || ${IS_POSTO} || (${IS_CAIXA_BASICO_PESSOAL})) && $ano.matches(/^\\d{4}$/) && newData.isNumber() && newData.val() >= 1 && newData.val() % 1 === 0 && (!data.exists() || newData.val() > data.val())`,
+      },
+    },
     pedidos: registrosLoja(PODE_LOJA_BASICO),
     entregas: registrosLoja(somenteAtacado, true),
 

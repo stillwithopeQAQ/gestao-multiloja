@@ -372,14 +372,17 @@ test("Postos Shopping e Atacado: caixa, fiado e estoque liberados com operador c
   assert.equal(movGravado.operadorUid, authAtacado.uid);
   assert.equal(movGravado.posto, "atacado");
 
-  // Histórico confirmado é IMUTÁVEL: nem posto nem admin pode sobrescrever ou apagar!
+  // Trilha de auditoria (fiado_movimentos e logs) permanece imutável, mas o fiado da Loja 2 tem permissão total para Atacado e gestão.
   assertDenied(() => eng.write("fiado_movimentos/cli_fiado_01/mov_atac_1", {
     clienteId: "cli_fiado_01", tipo: "pagamento", acao: "alterado", valor: 1, loja: "2", posto: "pessoal",
     operadorUid: authCalvin.uid, criadorUid: authCalvin.uid, operadorNome: "calvin", operadorEmail: authCalvin.token.email, operacaoId: "mov_atac_1",
     ts: SERVER_TIMESTAMP_SENTINEL, data: `${brHojeLocal(nowMs)}, 11:20:00`,
   }, authCalvin, nowMs), "nem admin pode sobrescrever fiado_movimentos confirmado");
-  assertDenied(() => eng.write("clientes_fiado/cli_fiado_01/historico/mov_atac_1", null, authCalvin, nowMs), "nem admin pode apagar lançamento do histórico");
-  assertDenied(() => eng.write("clientes_fiado/cli_fiado_01", null, authAtacado, nowMs), "posto não pode apagar cliente de fiado");
+  assert.ok(eng.write("clientes_fiado/cli_fiado_01/historico/mov_atac_1/valor", 100, authAtacado, nowMs), "atacado pode editar lançamento do fiado da Loja 2");
+  assert.equal(eng.write("clientes_fiado/cli_fiado_01/historico/mov_atac_1", null, authAtacado, nowMs), null, "atacado pode excluir lançamento do fiado da Loja 2");
+  assertDenied(() => eng.write("clientes_fiado/cli_fiado_01", null, authAtacado, nowMs), "conta do cliente no fiado nunca pode ser apagada");
+  assertDenied(() => eng.write("clientes_fiado/cli_fiado_01", null, authCalvin, nowMs), "nem admin apaga a conta do cliente no fiado");
+  assertDenied(() => eng.write("clientes_fiado/cli_fiado_loja1", { nome: "Cliente Shopping", loja: "1", saldoDevedor: 50 }, authAtacado, nowMs), "atacado não pode criar/editar fiado da Loja 1");
   assertDenied(() => eng.write("logs/log_atac_1", null, authCalvin, nowMs), "nem admin pode apagar log de auditoria");
 });
 
@@ -655,10 +658,11 @@ test("pedidos, OS, despesas, cadastro e reposição com as funções da página"
       abrirDialogo: async () => { escolhas++; return { operadorId: "f_4" }; },
       cacheFuncionarios: eng.data.funcionarios, cacheProdutos: {}, cacheConsertos: {},
       confirmar: async () => false, travar: () => false, logAcao() {}, inteiroDe: Number, brl: String,
-      formatarNome: String, podeVer: a.podeVerLoja, produtosDaLoja: () => [], lojaDoProduto: p => p.loja,
+      formatarNome: String, esc: String, podeVer: a.podeVerLoja, produtosDaLoja: () => [], lojaDoProduto: p => p.loja,
       caixaFechadoAviso: () => false, gravarComFila: (p, v) => eng.write(p, v, auth),
+      sincronizarChipsOS() {}, sincronizarChipsAcessoriosOS() {},
     });
-    vm.runInContext(["camposAcao", "comOperador", "criarOS", "criarPedido", "adicionarProduto",
+    vm.runInContext(["camposAcao", "comOperador", "formatarCpfTexto", "formatarTelefoneTexto", "anoDeOS", "baseSequencialOSNoAno", "gerarProximoNumeroOS", "criarOS", "criarPedido", "adicionarProduto",
       "adicionarDespesa", "transacaoEstoque", "sincronizarCatalogoCaixaProduto"].map(inline).join("\n"), ctx);
     await ctx.criarOS();
     await ctx.criarPedido();
@@ -797,4 +801,90 @@ test("turno filtrado não libera venda fiada ou recebimento a pessoais e Shoppin
     assertDenied(() => eng.read(base + "/fiado_recebimentos", auth));
     assert.equal(eng.read(base + "/vendas/pix", auth).tipo, "pix");
   }
+});
+
+test("Atacado tem permissão total no fiado (editar, excluir e vale no caixa) sempre selecionando o funcionário", async () => {
+  // 1. Venda com Vale no caixa do Atacado funciona e desconta o vale do cliente
+  const resVale = await vender("atacado", "2", "vale");
+  assert.equal(resVale.eng.data.clientes_fiado.cli_fiado_01.vale, 280, "vale descontado no caixa do Atacado");
+
+  // 2. Editar e excluir lançamentos no histórico do fiado exigem escolha do funcionário e atualizam o saldo
+  const { ctx, a, eng, avisos } = await ambiente("atacado", "2");
+  eng.data.clientes_fiado.cli_fiado_01.historico = {
+    op_1: { tipo: "divida", peca: "Tela A10", valor: 300, data: "15/12/2026, 09:00:00", ts: 1700000001000, anterior: 0 },
+  };
+  let pedidosOperador = 0;
+  let confirmacoesExclusao = 0;
+  Object.assign(ctx, {
+    cacheFiado: eng.data.clientes_fiado,
+    cacheVendas: {},
+    cacheFuncionarios: eng.data.funcionarios,
+    histDe: c => Array.isArray(c.historico) ? c.historico : Object.values(c.historico || {}),
+    valesHistDe: c => Array.isArray(c.valesHist) ? c.valesHist : Object.values(c.valesHist || {}),
+    valeDe: c => Number(c.vale || 0),
+    arred: n => Math.round((Number(n) || 0) * 100) / 100,
+    caixaFechadoAviso: () => false,
+    podeAba: () => true,
+    pecaTxt: h => h.peca || "Peça",
+    brl: String,
+    esc: String,
+    gravarLog: async (k, log) => { await ctx.db.ref("logs/" + k).set(log); return true; },
+    confirmar: async () => { confirmacoesExclusao++; return true; },
+    abrirDialogo: async opts => {
+      if (opts.titulo === "Quem está fazendo esta ação?") {
+        pedidosOperador++;
+        return { operadorId: "f_4" };
+      }
+      return { peca: "Tela A10 Original", valor: 250 };
+    },
+  });
+  vm.runInContext(["comOperador", "logAcao", "alterarLancamentoFiado", "editarLancamentoFiado", "excluirLancamentoFiado"].map(inline).join("\n"), ctx);
+
+  await ctx.editarLancamentoFiado("cli_fiado_01", 0);
+  assert.equal(pedidosOperador, 1, "pediu funcionário para editar lançamento");
+  assert.equal(eng.data.clientes_fiado.cli_fiado_01.saldoDevedor, 250, "saldo recalculado após edição: " + avisos);
+  assert.equal(eng.data.clientes_fiado.cli_fiado_01.atualizadoPorNome, "Jota");
+  assert.equal(a.operadorPostoAtual(), null, "operador limpo após edição");
+
+  ctx.cacheFiado = eng.data.clientes_fiado;
+  await ctx.excluirLancamentoFiado("cli_fiado_01", 0);
+  assert.equal(pedidosOperador, 2, "pediu funcionário para excluir lançamento");
+  assert.equal(confirmacoesExclusao, 2, "exigiu double check (2 confirmações) antes de excluir lançamento");
+  assert.equal(eng.data.clientes_fiado.cli_fiado_01.saldoDevedor, 0, "saldo zerado após excluir única compra: " + avisos);
+  assert.equal(eng.data.clientes_fiado.cli_fiado_01.atualizadoPorNome, "Jota");
+  assert.equal(a.operadorPostoAtual(), null, "operador limpo após exclusão");
+  assert.ok(Object.values(eng.data.logs).some(l => l.acao === "Editou lançamento do fiado" && l.operadorNome === "Jota"));
+  assert.ok(Object.values(eng.data.logs).some(l => l.acao === "Excluiu lançamento do fiado" && l.operadorNome === "Jota"));
+});
+
+test("OS: numeração sequencial por ano (2026-NNN / 2027-001), CPF formatado opcional, sem moradia e WhatsApp sem número da OS", async () => {
+  const { ctx, eng } = await ambiente("atacado", "2");
+  eng.data.consertos = {
+    "1770000001000": { numeroOS: "OS-111111", loja: "2", data: "10/02/2026, 10:00:00", nome: "Antigo 1" },
+    "1770000002000": { numeroOS: "OS-222222", loja: "2", data: "15/03/2026, 11:00:00", nome: "Antigo 2" },
+  };
+  let urlWhats = "";
+  Object.assign(ctx, {
+    cacheConsertos: eng.data.consertos,
+    window: { open: url => { urlWhats = url; } },
+    logAcao: () => {},
+  });
+  vm.runInContext(["formatarCpfTexto", "formatarTelefoneTexto", "anoDeOS", "baseSequencialOSNoAno", "gerarProximoNumeroOS", "telWhats", "avisarProntoOS"].map(inline).join("\n"), ctx);
+
+  assert.equal(ctx.formatarCpfTexto("12345678901"), "123.456.789-01");
+  assert.equal(ctx.formatarTelefoneTexto("21999998888"), "(21) 99999-8888");
+  assert.equal(await ctx.gerarProximoNumeroOS(2026), "2026-003");
+  assert.equal(await ctx.gerarProximoNumeroOS(2026), "2026-004");
+  assert.equal(await ctx.gerarProximoNumeroOS(2027), "2027-001");
+  assert.equal(await ctx.gerarProximoNumeroOS(2027), "2027-002");
+
+  eng.data.consertos["os_pronta"] = {
+    numeroOS: "2026-004", nome: "Maria", telefone: "(21) 99999-8888", marca: "Apple", modelo: "iPhone 13", status: "pronto",
+  };
+  ctx.cacheConsertos = eng.data.consertos;
+  ctx.avisarProntoOS("os_pronta");
+  const textoDecodificado = decodeURIComponent(urlWhats.split("text=")[1] || "");
+  assert.ok(urlWhats.startsWith("https://wa.me/5521999998888?text="), "link wa.me válido");
+  assert.ok(textoDecodificado.includes("pronto para retirada"), "mensagem informa que está pronto");
+  assert.ok(!textoDecodificado.includes("2026-004") && !textoDecodificado.includes("OS"), "mensagem não exibe número da OS");
 });

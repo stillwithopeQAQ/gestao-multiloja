@@ -2007,42 +2007,51 @@
         .cob-ver { display: flex; justify-content: center; margin-top: 12px; }
         .cob-ver button { padding: 8px 18px; font-size: 13px; }
 
-        /* Impressão da OS (modelo 1 · Limpa): só aparece na hora de imprimir */
+        /* Botões rápidos (chips) no cadastro de OS */
+        .os-campo-bloco { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+        .os-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .os-chip { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--sunk); color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1.2; min-height: 30px; }
+        .os-chip:hover { border-color: var(--red); }
+        .os-chip.ativo { background: var(--red); border-color: var(--red); color: #fff; }
+
+        /* Impressão da OS (meia folha A4 · 2 vias lado a lado no topo): só aparece na hora de imprimir */
         #areaImpressao { display: none; }
         @media print {
-            @page { size: A4; margin: 12mm; }
+            @page { size: A4 portrait; margin: 0; }
             body > *:not(#areaImpressao) { display: none !important; }
             body { background: #fff !important; display: block !important; height: auto !important; }
-            #areaImpressao { display: block !important; color: #1b1516; font: 500 10.5px/1.45 'Inter', system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .io-folha { display: flex; flex-direction: column; gap: 0; }
-            .io-logo { display: flex; align-items: center; gap: 8px; }
-            .io-marca { width: 34px; height: 34px; }
-            .io-logo span { font: 800 18px/1 'Unbounded', 'Inter', sans-serif; }
+            #areaImpressao { display: block !important; color: #1b1516; font: 500 8.5px/1.35 'Inter', system-ui, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .io-folha { width: 210mm; height: 148mm; padding: 7mm 8mm; box-sizing: border-box; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 0; border-bottom: 1px dashed #b5acad; }
+            .io-via { display: flex; flex-direction: column; min-width: 0; }
+            .io-via-loja { padding-right: 6mm; border-right: 1.2px dashed #9e9596; }
+            .io-via-cli { padding-left: 6mm; }
+            .io-logo { display: flex; align-items: center; gap: 5px; }
+            .io-marca { width: 22px; height: 22px; flex: none; }
+            .io-logo span { font: 800 13px/1 'Unbounded', 'Inter', sans-serif; }
             .io-logo b { color: #d4141c; font-weight: 800; }
-            .io-cab, .io-cabc { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #1b1516; }
-            .io-loja { text-align: right; font-size: 8.5px; color: #8f8687; line-height: 1.5; }
-            .io-osl { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #e6e0e0; }
-            .io-osl b { font-size: 15px; font-weight: 800; } .io-osl span, .io-dir span { color: #6f6667; }
+            .io-cab, .io-cabc { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 5px; border-bottom: 1.5px solid #1b1516; }
+            .io-loja { text-align: right; font-size: 7px; color: #756c6d; line-height: 1.35; }
+            .io-osl { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; border-bottom: 1px solid #e6e0e0; }
+            .io-osl b { font-size: 11px; font-weight: 800; } .io-osl span, .io-dir span { color: #6f6667; font-size: 8px; }
             .io-campos { display: grid; grid-template-columns: repeat(6, 1fr); }
-            .io-c { border-bottom: 1px solid #efeaea; padding: 4px 6px 4px 0; min-width: 0; }
-            .io-c small { display: block; font-size: 7.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: #d4141c; }
-            .io-c span { display: block; font-weight: 700; min-height: 13px; overflow-wrap: anywhere; }
+            .io-c { border-bottom: 1px solid #efeaea; padding: 3px 4px 3px 0; min-width: 0; }
+            .io-c small { display: block; font-size: 6.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #d4141c; }
+            .io-c span { display: block; font-weight: 700; font-size: 8.5px; min-height: 10px; overflow-wrap: anywhere; }
             .io-s1 { grid-column: span 1; } .io-s2 { grid-column: span 2; } .io-s3 { grid-column: span 3; } .io-s4 { grid-column: span 4; } .io-s6 { grid-column: span 6; }
-            .io-serv { width: 100%; border-collapse: collapse; margin-top: 8px; }
-            .io-serv th { font-size: 7.5px; letter-spacing: .7px; text-transform: uppercase; text-align: left; padding: 4px 6px; background: #f6f3f3; }
-            .io-serv td { padding: 4px 6px; border-bottom: 1px solid #efeaea; font-weight: 600; font-size: 10.5px; color: #1b1516; }
+            .io-serv { width: 100%; border-collapse: collapse; margin-top: 4px; }
+            .io-serv th { font-size: 6.5px; letter-spacing: .5px; text-transform: uppercase; text-align: left; padding: 3px 4px; background: #f6f3f3; }
+            .io-serv td { padding: 3px 4px; border-bottom: 1px solid #efeaea; font-weight: 600; font-size: 8.5px; color: #1b1516; }
             .io-serv .n { text-align: right; white-space: nowrap; }
             .io-serv tfoot td { font-weight: 800; border-bottom: none; }
             .io-val { color: #d4141c; font-weight: 800; }
-            .io-cond { margin-top: 8px; font-size: 9px; color: #4f4748; }
-            .io-ass { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 34px; }
-            .io-ass span { border-top: 1px solid #1b1516; padding-top: 3px; text-align: center; font-size: 8.5px; color: #4f4748; }
-            .io-gar { align-self: flex-end; max-width: 62%; margin-top: 6px; font-size: 7.5px; line-height: 1.4; color: #6f6667; text-align: right; }
-            .io-gar b { color: #1b1516; font-size: 8px; }
-            .io-corte { border-top: 1.5px dashed #9e9596; margin: 18px 0 14px; }
-            .io-dir { text-align: right; } .io-dir b { font-size: 13px; }
-            .io-cli { display: grid; grid-template-columns: 70px 1fr; margin: 8px 0 0; }
-            .io-cli dt, .io-cli dd { margin: 0; padding: 3px 0; } .io-cli dt { color: #6f6667; } .io-cli dd { font-weight: 700; }
+            .io-cond { margin-top: 5px; font-size: 7px; color: #4f4748; line-height: 1.3; }
+            .io-ass { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: auto; padding-top: 16px; }
+            .io-ass span { border-top: 1px solid #1b1516; padding-top: 2px; text-align: center; font-size: 7px; color: #4f4748; }
+            .io-gar { margin-top: 5px; font-size: 6.8px; line-height: 1.35; color: #5f5657; }
+            .io-gar b { color: #1b1516; font-size: 7.2px; }
+            .io-dir { text-align: right; } .io-dir b { font-size: 10px; }
+            .io-cli { display: grid; grid-template-columns: 52px 1fr; margin: 6px 0 0; font-size: 8.5px; }
+            .io-cli dt, .io-cli dd { margin: 0; padding: 2.5px 0; border-bottom: 1px solid #f2eded; } .io-cli dt { color: #6f6667; } .io-cli dd { font-weight: 700; overflow-wrap: anywhere; }
         }
 
         /* Faixa de sem conexão com o servidor */
@@ -3421,31 +3430,46 @@
                     <h2>Nova Ordem de Serviço</h2>
                     <div class="input-group">
                         <input type="text" id="nomeClienteOS" placeholder="Nome do cliente">
-                        <input type="text" id="cpfOS" placeholder="CPF" inputmode="numeric" maxlength="14">
+                        <input type="text" id="cpfOS" placeholder="CPF (opcional)" inputmode="numeric" maxlength="14" oninput="formatarCpfInput(this)">
+                        <input type="tel" id="telefoneOS" placeholder="Contato / WhatsApp" inputmode="tel" maxlength="15" oninput="formatarTelefoneInput(this)">
                     </div>
                     <div class="input-group">
-                        <input type="tel" id="telefoneOS" placeholder="Contato (telefone)">
-                        <input type="text" id="cepOS" placeholder="CEP" inputmode="numeric" maxlength="9">
+                        <div class="os-campo-bloco">
+                            <input type="text" id="marcaOS" placeholder="Marca (opcional ou toque abaixo)" oninput="sincronizarChipsOS('marcaOS', 'chipsMarcaOS')">
+                            <div class="os-chips" id="chipsMarcaOS" role="group" aria-label="Marcas rápidas">
+                                <button type="button" class="os-chip" onclick="escolherChipOS('marcaOS', 'chipsMarcaOS', 'Apple')">Apple</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('marcaOS', 'chipsMarcaOS', 'Samsung')">Samsung</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('marcaOS', 'chipsMarcaOS', 'Motorola')">Motorola</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('marcaOS', 'chipsMarcaOS', 'Xiaomi')">Xiaomi</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('marcaOS', 'chipsMarcaOS', 'Realme')">Realme</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('marcaOS', 'chipsMarcaOS', 'LG')">LG</button>
+                            </div>
+                        </div>
+                        <div class="os-campo-bloco">
+                            <input type="text" id="modeloOS" placeholder="Modelo do telefone (ex: iPhone 13, A54)">
+                            <select id="tecnicoOS"></select>
+                        </div>
                     </div>
                     <div class="input-group">
-                        <input type="tel" id="telefone2OS" placeholder="Telefone 2 (opcional)">
-                        <input type="text" id="enderecoOS" placeholder="Endereço (opcional)">
-                    </div>
-                    <div class="input-group">
-                        <input type="text" id="bairroOS" placeholder="Bairro (opcional)">
-                        <input type="text" id="cidadeOS" placeholder="Cidade" value="Rio de Janeiro">
-                        <input type="text" id="ufOS" placeholder="UF" value="RJ" maxlength="2" style="max-width:80px">
-                    </div>
-                    <div class="input-group">
-                        <input type="text" id="modeloOS" placeholder="Modelo do telefone">
-                        <select id="tecnicoOS"></select>
-                    </div>
-                    <div class="input-group">
-                        <input type="text" id="marcaOS" placeholder="Marca (opcional)">
-                        <input type="text" id="operadoraOS" placeholder="Operadora (opcional)">
-                    </div>
-                    <div class="input-group">
-                        <input type="text" id="acessoriosOS" placeholder="Acessórios deixados (ex: sem chip, com capinha)">
+                        <div class="os-campo-bloco">
+                            <input type="text" id="operadoraOS" placeholder="Operadora (opcional ou toque abaixo)" oninput="sincronizarChipsOS('operadoraOS', 'chipsOperadoraOS')">
+                            <div class="os-chips" id="chipsOperadoraOS" role="group" aria-label="Operadoras rápidas">
+                                <button type="button" class="os-chip" onclick="escolherChipOS('operadoraOS', 'chipsOperadoraOS', 'Vivo')">Vivo</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('operadoraOS', 'chipsOperadoraOS', 'Claro')">Claro</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('operadoraOS', 'chipsOperadoraOS', 'TIM')">TIM</button>
+                                <button type="button" class="os-chip" onclick="escolherChipOS('operadoraOS', 'chipsOperadoraOS', 'Sem chip')">Sem chip</button>
+                            </div>
+                        </div>
+                        <div class="os-campo-bloco">
+                            <input type="text" id="acessoriosOS" placeholder="Acessórios deixados (opcional ou toque abaixo)" oninput="sincronizarChipsAcessoriosOS()">
+                            <div class="os-chips" id="chipsAcessoriosOS" role="group" aria-label="Acessórios rápidos">
+                                <button type="button" class="os-chip" onclick="alternarAcessorioOS('Só o aparelho')">Só o aparelho</button>
+                                <button type="button" class="os-chip" onclick="alternarAcessorioOS('Com chip')">Com chip</button>
+                                <button type="button" class="os-chip" onclick="alternarAcessorioOS('Com capinha')">Com capinha</button>
+                                <button type="button" class="os-chip" onclick="alternarAcessorioOS('Com película')">Com película</button>
+                                <button type="button" class="os-chip" onclick="alternarAcessorioOS('Com carregador')">Com carregador</button>
+                            </div>
+                        </div>
                     </div>
                     <div class="input-group">
                         <textarea id="defeito" placeholder="Defeito relatado" style="min-height: 60px;"></textarea>
@@ -3454,8 +3478,8 @@
                         <textarea id="avarias" placeholder="Avarias pré-existentes (riscos, trincos, amassados...)" style="min-height: 60px;"></textarea>
                     </div>
                     <div class="input-group">
-                        <input type="text" id="servicoOS" placeholder="Serviço / mão de obra (ex: Orçamento, Troca de tela)">
-                        <input type="number" id="valorOS" placeholder="Valor (R$)" step="0.01" min="0" inputmode="decimal" style="max-width:160px">
+                        <input type="text" id="servicoOS" placeholder="Serviço / mão de obra (opcional, ex: Orçamento, Troca de tela)">
+                        <input type="number" id="valorOS" placeholder="Valor (R$) (opcional)" step="0.01" min="0" inputmode="decimal" style="max-width:190px">
                     </div>
                     <div class="input-group">
                         <button type="button" class="btn-ghost" onclick="criarOS()">✓ Criar OS</button>
@@ -7458,10 +7482,10 @@
             return qtd > 0 && preco > 0 ? qtd * preco : 0;
         }
         const totalCarrinho = () => arred(carrinho.reduce((s, i) => s + i.quantidade * i.preco, 0) + itemDigitado());
-        // Fiado e Vale: disponíveis para contas com permissão de fiado (operacional total/admins e postos Shopping/Atacado); bloqueados para Jota/Juan/Laryssa pessoais
+        // Fiado e Vale: disponíveis para contas com permissão de fiado (operacional total/admins e posto Atacado); bloqueados no Shopping e para Jota/Juan/Laryssa pessoais
         const formasDisponiveis = () => FORMAS_PAG
             .filter(f => (f.v !== 'fiado' && f.v !== 'vale') || ((lojaAtual === '1' || lojaAtual === '2') && CalvinAcessos.podeFiadoDireto()))
-            .filter(f => f.v !== 'vale' || (CalvinAcessos.ehFullOp() && temClienteComVale()));
+            .filter(f => f.v !== 'vale' || (CalvinAcessos.podeFiadoDireto() && temClienteComVale()));
 
         // ===== Lista de produtos logo abaixo do campo, com busca em tempo real (no lugar da lista nativa do navegador) =====
         const comboEl = document.createElement('div');
@@ -7948,7 +7972,7 @@
             // com operador obrigatório da lista cadastrada nos postos e suporte a fiado nos postos.
             if (CalvinAcessos.usaTurnoCaixa()) {
                 if (entrega && !CalvinAcessos.podeEntregas()) return avisar('Entregas não são permitidas nesta conta.');
-                if (valorVale > 0) return avisar('Uso de vale exige uma conta gerencial.');
+                if (valorVale > 0 && !CalvinAcessos.podeFiadoDireto()) return avisar('Uso de vale não é permitido nesta conta.');
                 const opInfo = await CalvinAcessos.garantirOperadorPosto({ loja: lojaAtual, abrirDialogo, avisar, db, funcionarios: cacheFuncionarios, acao: 'Finalizar venda (' + brl(totalCobrado) + ')' });
                 if (!opInfo.ok) return;
                 finalizando = true;
@@ -8012,6 +8036,9 @@
                         const novaQtd = Number(prod.quantidade) - noCarrinho(it.produtoId);
                         if (novaQtd < 0) return avisar(it.nome + ': estoque insuficiente.');
                         CalvinAcessos.atualizarSaldoProduto(updates, it.produtoId, prod, lojaAtual, novaQtd);
+                    }
+                    if (valorVale > 0 && cliente) {
+                        incluirVale(updates, clienteId, -valorVale, 'usado', 'Compra: ' + resumo);
                     }
                     const formasTxt = pagamentos.map(p => (FORMAS_PAG.find(x => x.v === p.tipo) || {}).r || p.tipo).join(' + ');
                     const logKey = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
@@ -8490,6 +8517,11 @@
                     validar: v => (isNaN(v.valor) || v.valor <= 0) ? 'Digite um valor válido.' : v.valor > valeDe(cli) + 0.004 ? `No máximo ${brl(valeDe(cli))}.` : ''
                 });
                 if (!r) return;
+                if (!(await confirmar(
+                    'Confirmar remoção de vale (double check)',
+                    `Tem certeza absoluta que deseja remover <strong>${brl(r.valor)}</strong> do vale de <strong>${esc(cli.nome)}</strong>? Esse valor deixará de valer nas próximas compras e não abate dívida.`,
+                    'Sim, remover vale'
+                ))) return;
                 if (!(await movimentarVale(key, -r.valor, 'removido', r.motivo || 'Removido manualmente'))) return avisar('Não foi possível remover o vale (o saldo mudou). Tente de novo.');
                 logAcao('Removeu vale do fiado', `${cli.nome} · ${brl(r.valor)}${r.motivo ? ' · ' + r.motivo : ''}`);
                 avisar(`Vale de ${brl(r.valor)} removido de ${cli.nome}.`, 'ok');
@@ -8724,7 +8756,15 @@
                     confirmar: 'Salvar', validar: v => v.nome.trim() ? '' : 'Informe o nome.',
                 });
                 if (!r) return;
-                await db.ref('clientes_fiado/' + key).update({ nome: r.nome.trim(), telefone: r.telefone, endereco: r.endereco });
+                await db.ref('clientes_fiado/' + key).update({
+                    nome: r.nome.trim(),
+                    telefone: r.telefone,
+                    endereco: r.endereco,
+                    atualizadoEm: CalvinAcessos.serverTimestamp(),
+                    atualizadoPorUid: CalvinAcessos.uidAtual(),
+                    atualizadoPorNome: (CalvinAcessos.operadorPostoAtual() || {}).nome || usuarioAtual,
+                    atualizadoPosto: CalvinAcessos.postoAtual(),
+                });
                 await logAcao('Editou cliente do fiado', r.nome);
                 avisar('Cliente atualizado.', 'ok');
             });
@@ -8746,8 +8786,8 @@
                     const btns = (h, i) => {
                         const refId = h.operacaoId || String(h.ts || i);
                         if (h.tipo === 'estorno_divida' || h.tipo === 'estorno_pagamento') return ' <span class="badge">Estorno rastreável</span>';
-                        if (estornosMap[refId]) return ' <span class="badge">Estornado</span>';
-                        return ` <button type="button" onclick="estornarLancamentoFiado('${key}', ${i})">Estornar</button>`;
+                        const est = estornosMap[refId] ? ' <span class="badge">Estornado</span>' : ` <button type="button" onclick="estornarLancamentoFiado('${key}', ${i})">Estornar</button>`;
+                        return ` <button type="button" onclick="editarLancamentoFiado('${key}', ${i})">Editar</button> <button type="button" onclick="excluirLancamentoFiado('${key}', ${i})">Excluir</button>${est}`;
                     };
                     const linhas = hist.map((h, i) => {
                         const meta = h.operadorNome ? ` <small class="muted">· ${esc(h.operadorNome)}${h.posto ? ' (' + esc(h.posto) + ')' : ''}</small>` : '';
@@ -9036,16 +9076,27 @@
                     const hist = histDe(c).slice();
                     if (!hist[idx] || (hist[idx].ts || 0) !== (ts || 0)) return; // a lista mudou enquanto editava
                     if (mudar(hist, hist[idx]) === false) return;
-                    const saldo = arred(hist.reduce((s, h) => s + (h.tipo === 'pagamento' ? -h.valor : h.valor), 0));
+                    const saldo = arred(hist.reduce((s, h) => s + ((h.tipo === 'pagamento' || h.tipo === 'estorno_divida') ? -h.valor : h.valor), 0));
                     if (saldo < 0) return; // pagamentos maiores que as compras
+                    const opPosto = CalvinAcessos.operadorPostoAtual();
+                    const opNome = opPosto?.nome || usuarioAtual;
                     if (deltaVale) {
                         const novoVale = arred(valeDe(c) + deltaVale);
                         if (novoVale < 0) return; // o vale não cobre
                         c.vale = novoVale;
-                        c.valesHist = valesHistDe(c).slice().concat([{ tipo: deltaVale > 0 ? 'devolvido' : 'usado', valor: Math.abs(deltaVale), texto: textoVale || '', data: new Date().toLocaleString('pt-BR'), ts: Date.now() }]);
+                        c.valesHist = valesHistDe(c).slice().concat([{ tipo: deltaVale > 0 ? 'devolvido' : 'usado', valor: Math.abs(deltaVale), texto: textoVale || '', data: new Date().toLocaleString('pt-BR'), ts: Date.now(), operadorUid: CalvinAcessos.uidAtual(), operadorNome: opNome }]);
                     }
-                    c.historico = hist;
+                    c.historico = hist.map(h => {
+                        if (!h || typeof h !== 'object' || !('anterior' in h)) return h;
+                        const copia = { ...h };
+                        delete copia.anterior;
+                        return copia;
+                    });
                     c.saldoDevedor = saldo;
+                    c.atualizadoEm = Date.now();
+                    c.atualizadoPorUid = CalvinAcessos.uidAtual();
+                    c.atualizadoPorNome = opNome;
+                    c.atualizadoPosto = CalvinAcessos.postoAtual();
                     return c;
                 }, (err, ok) => resolve(!err && !!ok));
             });
@@ -9106,58 +9157,62 @@
         }
 
         async function editarLancamentoFiado(key, idx) {
-            return estornarLancamentoFiado(key, idx);
+            if (!CalvinAcessos.podeFiadoDireto()) return avisar('Sua conta não possui permissão para operar fiado.');
+            const cli = cacheFiado[key], h = cli && histDe(cli)[idx];
+            if (!h) return;
+            return comOperador('Editar lançamento do fiado', async op => {
+                const pag = h.tipo === 'pagamento';
+                if (!pag && h.vendaId) {
+                    const sessao = usuarioAtual, loja = lojaAtual;
+                    let venda = cacheVendas[h.vendaId];
+                    if (!venda) {
+                        try { venda = (await db.ref('vendas/' + h.vendaId).once('value')).val(); }
+                        catch { /* Sem a venda de origem, mantém a edição manual. */ }
+                    }
+                    if (usuarioAtual !== sessao || lojaAtual !== loja || !podeAba('fiado')) return;
+                    const compra = venda?.loja == loja && (!venda.clienteId || venda.clienteId === key) ? itensDaCompraFiado(h, venda) : null;
+                    if (compra) return editarItensCompraFiado(key, idx, cli, h, compra);
+                }
+                const comVale = pag && h.peca === 'Pago com vale'; // pagamento feito com o vale: a diferença volta (ou sai) do vale
+                if (pag && caixaFechadoAviso()) return; // mexer num pagamento muda o caixa
+                const r = await abrirDialogo({
+                    titulo: pag ? 'Editar pagamento' : 'Editar compra',
+                    texto: `Cliente: <strong>${esc(cli.nome)}</strong><br>${esc(h.data)}${h.vendaId ? '<br><small>Esta compra veio de uma venda do caixa; a venda em si não muda.</small>' : ''}${h.produtoId && !h.vendaId ? `<br><small>Saíram ${h.qtd || 1} un. desta peça do estoque. Editar não muda o estoque; para trocar a peça, exclua a compra (a peça volta) e lance de novo.</small>` : ''}${comVale ? `<br><small>Este pagamento foi feito com o vale: a diferença volta para o vale (ou sai dele). Vale agora: ${brl(valeDe(cli))}.</small>` : ''}`,
+                    campos: (pag ? [] : [{ id: 'peca', rotulo: 'Peça', valor: h.peca || '' }]).concat([{ id: 'valor', rotulo: 'Valor (R$)', tipo: 'number', min: 0, step: '0.01', valor: h.valor }]),
+                    confirmar: 'Salvar',
+                    validar: v => (!pag && !v.peca) ? 'Digite a peça.' : (isNaN(v.valor) || v.valor <= 0) ? 'Digite um valor válido.'
+                        : (comVale && v.valor > h.valor + valeDe(cli) + 0.004) ? `O vale do cliente não cobre esse valor (no máximo ${brl(h.valor + valeDe(cli))}).` : ''
+                });
+                if (!r) return;
+                const ok = await alterarLancamentoFiado(key, idx, h.ts, (hist, x) => {
+                    hist[idx] = Object.assign({}, x, {
+                        valor: r.valor,
+                        editadoPorNome: op.operadorNome,
+                        editadoPosto: op.posto,
+                        editadoEm: Date.now(),
+                    }, pag ? {} : { peca: r.peca });
+                }, comVale ? arred(h.valor - r.valor) : 0, 'Pagamento com vale corrigido');
+                if (ok) logAcao('Editou lançamento do fiado', `${cli.nome} · ${pag ? 'Pagamento' : pecaTxt(h)}: ${brl(h.valor)} → ${brl(r.valor)}`);
+                avisar(ok ? 'Lançamento corrigido.' : 'Não foi possível salvar: os pagamentos não podem passar do total das compras.', ok ? 'ok' : undefined);
+            });
         }
 
         async function excluirLancamentoFiado(key, idx) {
-            return estornarLancamentoFiado(key, idx);
-        }
-
-        async function _editarLancamentoFiadoLegadoDesativado(key, idx) {
+            if (!CalvinAcessos.podeFiadoDireto()) return avisar('Sua conta não possui permissão para operar fiado.');
             const cli = cacheFiado[key], h = cli && histDe(cli)[idx];
             if (!h) return;
-            const pag = h.tipo === 'pagamento';
-            if (!pag && h.vendaId) {
-                const sessao = usuarioAtual, loja = lojaAtual;
-                let venda = cacheVendas[h.vendaId];
-                if (!venda) {
-                    try { venda = (await db.ref('vendas/' + h.vendaId).once('value')).val(); }
-                    catch { /* Sem a venda de origem, mantém a edição manual. */ }
-                }
-                if (usuarioAtual !== sessao || lojaAtual !== loja || !podeAba('fiado')) return;
-                const compra = venda?.loja == loja && (!venda.clienteId || venda.clienteId === key) ? itensDaCompraFiado(h, venda) : null;
-                if (compra) return editarItensCompraFiado(key, idx, cli, h, compra);
-            }
-            const comVale = pag && h.peca === 'Pago com vale'; // pagamento feito com o vale: a diferença volta (ou sai) do vale
-            if (pag && caixaFechadoAviso()) return; // mexer num pagamento muda o caixa
-            const r = await abrirDialogo({
-                titulo: pag ? 'Editar pagamento' : 'Editar compra',
-                texto: `Cliente: <strong>${esc(cli.nome)}</strong><br>${esc(h.data)}${h.vendaId ? '<br><small>Esta compra veio de uma venda do caixa; a venda em si não muda.</small>' : ''}${h.produtoId && !h.vendaId ? `<br><small>Saíram ${h.qtd || 1} un. desta peça do estoque. Editar não muda o estoque; para trocar a peça, exclua a compra (a peça volta) e lance de novo.</small>` : ''}${comVale ? `<br><small>Este pagamento foi feito com o vale: a diferença volta para o vale (ou sai dele). Vale agora: ${brl(valeDe(cli))}.</small>` : ''}`,
-                campos: (pag ? [] : [{ id: 'peca', rotulo: 'Peça', valor: h.peca || '' }]).concat([{ id: 'valor', rotulo: 'Valor (R$)', tipo: 'number', min: 0, step: '0.01', valor: h.valor }]),
-                confirmar: 'Salvar',
-                validar: v => (!pag && !v.peca) ? 'Digite a peça.' : (isNaN(v.valor) || v.valor <= 0) ? 'Digite um valor válido.'
-                    : (comVale && v.valor > h.valor + valeDe(cli) + 0.004) ? `O vale do cliente não cobre esse valor (no máximo ${brl(h.valor + valeDe(cli))}).` : ''
+            return comOperador('Excluir lançamento do fiado', async () => {
+                const pag = h.tipo === 'pagamento';
+                const comVale = pag && h.peca === 'Pago com vale'; // excluir um pagamento feito com o vale devolve o vale
+                if (pag && caixaFechadoAviso()) return; // mexer num pagamento muda o caixa
+                const voltaEstoque = !pag && h.produtoId && !h.vendaId; // compra lançada com peça do estoque (a da venda do caixa volta pela devolução)
+                if (!(await confirmar(pag ? 'Excluir pagamento' : 'Excluir compra', `Excluir ${pag ? 'o pagamento' : 'a compra'} de <strong>${brl(h.valor)}</strong> de ${esc(cli.nome)}? O saldo devedor será recalculado.${comVale ? ` Os ${brl(h.valor)} voltam para o vale do cliente.` : ''}${voltaEstoque ? ` <strong>${esc(pecaTxt(h))}</strong> volta para o estoque.` : ''}`, 'Continuar'))) return;
+                if (!(await confirmar('Confirmação final (double check)', `Tem certeza absoluta que deseja excluir ${pag ? 'este pagamento' : 'esta compra'} de <strong>${brl(h.valor)}</strong> da conta de <strong>${esc(cli.nome)}</strong>? Esta ação altera o saldo na hora e não pode ser desfeita automaticamente.`, 'Sim, excluir agora'))) return;
+                const ok = await alterarLancamentoFiado(key, idx, h.ts, hist => { hist.splice(idx, 1); }, comVale ? h.valor : 0, 'Pagamento com vale excluído');
+                if (ok) logAcao('Excluiu lançamento do fiado', `${cli.nome} · ${pag ? 'Pagamento' : pecaTxt(h)} de ${brl(h.valor)}${voltaEstoque ? ' · peça voltou ao estoque' : ''}`);
+                if (ok && voltaEstoque && !(await transacaoEstoque(h.produtoId, h.qtd || 1))) return avisar(`Lançamento excluído, mas a peça não voltou para o estoque (o produto foi apagado?). Ajuste no Estoque: ${pecaTxt(h)}.`);
+                avisar(ok ? (voltaEstoque ? `Lançamento excluído. ${pecaTxt(h)} voltou para o estoque.` : 'Lançamento excluído.') : 'Não foi possível excluir: o saldo ficaria negativo.', ok ? 'ok' : undefined);
             });
-            if (!r) return;
-            const ok = await alterarLancamentoFiado(key, idx, h.ts, (hist, x) => {
-                hist[idx] = Object.assign({}, x, { valor: r.valor }, pag ? {} : { peca: r.peca });
-            }, comVale ? arred(h.valor - r.valor) : 0, 'Pagamento com vale corrigido');
-            if (ok) logAcao('Editou lançamento do fiado', `${cli.nome} · ${pag ? 'Pagamento' : pecaTxt(h)}: ${brl(h.valor)} → ${brl(r.valor)}`);
-            avisar(ok ? 'Lançamento corrigido.' : 'Não foi possível salvar: os pagamentos não podem passar do total das compras.', ok ? 'ok' : undefined);
-        }
-
-        async function _excluirLancamentoFiadoLegadoDesativado(key, idx) {
-            const cli = cacheFiado[key], h = cli && histDe(cli)[idx];
-            if (!h) return;
-            const pag = h.tipo === 'pagamento';
-            const comVale = pag && h.peca === 'Pago com vale'; // excluir um pagamento feito com o vale devolve o vale
-            if (pag && caixaFechadoAviso()) return; // mexer num pagamento muda o caixa
-            const voltaEstoque = !pag && h.produtoId && !h.vendaId; // compra lançada com peça do estoque (a da venda do caixa volta pela devolução)
-            if (!(await confirmar(pag ? 'Excluir pagamento' : 'Excluir compra', `Excluir ${pag ? 'o pagamento' : 'a compra'} de <strong>${brl(h.valor)}</strong> de ${esc(cli.nome)}? O saldo devedor será recalculado.${comVale ? ` Os ${brl(h.valor)} voltam para o vale do cliente.` : ''}${voltaEstoque ? ` <strong>${esc(pecaTxt(h))}</strong> volta para o estoque.` : ''}`, 'Excluir'))) return;
-            const ok = await alterarLancamentoFiado(key, idx, h.ts, hist => { hist.splice(idx, 1); }, comVale ? h.valor : 0, 'Pagamento com vale excluído');
-            if (ok) logAcao('Excluiu lançamento do fiado', `${cli.nome} · ${pag ? 'Pagamento' : pecaTxt(h)} de ${brl(h.valor)}${voltaEstoque ? ' · peça voltou ao estoque' : ''}`);
-            if (ok && voltaEstoque && !(await transacaoEstoque(h.produtoId, h.qtd || 1))) return avisar(`Lançamento excluído, mas a peça não voltou para o estoque (o produto foi apagado?). Ajuste no Estoque: ${pecaTxt(h)}.`);
-            avisar(ok ? (voltaEstoque ? `Lançamento excluído. ${pecaTxt(h)} voltou para o estoque.` : 'Lançamento excluído.') : 'Não foi possível excluir: o saldo ficaria negativo.', ok ? 'ok' : undefined);
         }
 
         // COBRAR DÍVIDA: notinha de cobrança do cliente + mensagem pronta no WhatsApp do próprio celular/computador (link wa.me, sem API paga).
@@ -10462,14 +10517,112 @@
             }
         }
 
+        function formatarCpfTexto(valor) {
+            const d = String(valor || '').replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 3) return d;
+            if (d.length <= 6) return d.slice(0, 3) + '.' + d.slice(3);
+            if (d.length <= 9) return d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6);
+            return d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-' + d.slice(9);
+        }
+        function formatarCpfInput(el) { if (el) el.value = formatarCpfTexto(el.value); }
+
+        function formatarTelefoneTexto(valor) {
+            const d = String(valor || '').replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 2) return d;
+            if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+            if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+            return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+        }
+        function formatarTelefoneInput(el) { if (el) el.value = formatarTelefoneTexto(el.value); }
+
+        function sincronizarChipsOS(inputId, chipsId) {
+            const el = document.getElementById(inputId);
+            const grp = document.getElementById(chipsId);
+            if (!el || !grp) return;
+            const atual = el.value.trim().toLowerCase();
+            grp.querySelectorAll('.os-chip').forEach(btn => {
+                btn.classList.toggle('ativo', btn.textContent.trim().toLowerCase() === atual && atual !== '');
+            });
+        }
+        function escolherChipOS(inputId, chipsId, valor) {
+            const el = document.getElementById(inputId);
+            if (!el) return;
+            el.value = el.value.trim().toLowerCase() === valor.toLowerCase() ? '' : valor;
+            sincronizarChipsOS(inputId, chipsId);
+        }
+        function sincronizarChipsAcessoriosOS() {
+            const el = document.getElementById('acessoriosOS');
+            const grp = document.getElementById('chipsAcessoriosOS');
+            if (!el || !grp) return;
+            const partes = el.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+            grp.querySelectorAll('.os-chip').forEach(btn => {
+                btn.classList.toggle('ativo', partes.includes(btn.textContent.trim().toLowerCase()));
+            });
+        }
+        function alternarAcessorioOS(valor) {
+            const el = document.getElementById('acessoriosOS');
+            if (!el) return;
+            const partes = el.value.split(',').map(s => s.trim()).filter(Boolean);
+            const idx = partes.findIndex(p => p.toLowerCase() === valor.toLowerCase());
+            if (idx >= 0) {
+                partes.splice(idx, 1);
+            } else if (valor === 'Só o aparelho') {
+                partes.length = 0;
+                partes.push(valor);
+            } else {
+                const iSo = partes.findIndex(p => p.toLowerCase() === 'só o aparelho');
+                if (iSo >= 0) partes.splice(iSo, 1);
+                partes.push(valor);
+            }
+            el.value = partes.join(', ');
+            sincronizarChipsAcessoriosOS();
+        }
+
+        function anoDeOS(key, c) {
+            const mNum = String(c && c.numeroOS || '').match(/^(\d{4})-(\d+)$/);
+            if (mNum) return Number(mNum[1]);
+            const mData = String(c && c.data || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+            if (mData) return Number(mData[3]);
+            const ts = Number(key);
+            if (Number.isFinite(ts) && ts > 1e11) return new Date(ts).getFullYear();
+            return 0;
+        }
+        function baseSequencialOSNoAno(ano) {
+            let qtd = 0, maior = 0;
+            Object.entries(cacheConsertos || {}).forEach(([k, c]) => {
+                if (!c) return;
+                if (anoDeOS(k, c) === ano) qtd++;
+                const m = String(c.numeroOS || '').match(new RegExp('^' + ano + '-(\\d+)$'));
+                if (m) maior = Math.max(maior, Number(m[1]) || 0);
+            });
+            return Math.max(qtd, maior);
+        }
+        async function gerarProximoNumeroOS(ano) {
+            const alvoAno = ano || new Date().getFullYear();
+            const base = baseSequencialOSNoAno(alvoAno);
+            try {
+                const prox = await new Promise((resolve, reject) => {
+                    db.ref('contadores_os/' + alvoAno).transaction(atual => {
+                        const n = Math.max(Number(atual) || 0, base);
+                        return n + 1;
+                    }, (err, committed, snap) => {
+                        if (err || !committed) return reject(err || new Error('Contador indisponível'));
+                        resolve(Number(snap && snap.val ? snap.val() : 0) || (base + 1));
+                    });
+                });
+                return `${alvoAno}-${String(prox).padStart(3, '0')}`;
+            } catch {
+                return `${alvoAno}-${String(base + 1).padStart(3, '0')}`;
+            }
+        }
+
         function criarOS(imprimirJa) {
             return comOperador('Criar ordem de serviço', async op => {
-                const nome = document.getElementById('nomeClienteOS').value;
-                const telefone = document.getElementById('telefoneOS').value;
-                const modelo = document.getElementById('modeloOS').value;
-                const defeito = document.getElementById('defeito').value;
-                const cpf = document.getElementById('cpfOS').value;
-                const cep = document.getElementById('cepOS').value;
+                const nome = document.getElementById('nomeClienteOS').value.trim();
+                const telefone = formatarTelefoneTexto(document.getElementById('telefoneOS').value.trim());
+                const modelo = document.getElementById('modeloOS').value.trim();
+                const defeito = document.getElementById('defeito').value.trim();
+                const cpf = formatarCpfTexto((document.getElementById('cpfOS')?.value || '').trim());
                 const avarias = document.getElementById('avarias').value.trim();
                 const extra = id => (document.getElementById(id) ? document.getElementById(id).value.trim() : '');
                 const valorTxt = extra('valorOS');
@@ -10477,28 +10630,33 @@
                 if (isNaN(valor) || valor < 0) return avisar('Digite um valor válido para o serviço (ou deixe em branco).');
                 const selTec = document.getElementById('tecnicoOS');
 
-                if (!nome || !cpf || !telefone || !cep || !modelo || !defeito) {
-                    return avisar('Preencha nome, CPF, contato, CEP, modelo e defeito relatado!');
+                if (!nome || !telefone || !modelo || !defeito) {
+                    return avisar('Preencha nome, contato, modelo do telefone e defeito relatado!');
                 }
                 if (!selTec.value) return avisar('Selecione o técnico responsável (cadastre em Funcionários se necessário).');
 
                 if (travar('os')) return; // clique duplo não cria duas OS
                 const id = Date.now();
+                const ano = new Date().getFullYear();
+                const numeroOS = await gerarProximoNumeroOS(ano);
+                const marca = extra('marcaOS');
                 await db.ref('consertos/' + id).set({
                     ...camposAcao(op),
-                    numeroOS: 'OS-' + String(id).slice(-6), nome, cpf, telefone, cep, modelo, defeito,
+                    numeroOS, anoOS: ano, nome, cpf, telefone, marca, modelo, defeito,
                     avarias: avarias || 'Nenhuma informada',
                     tecnico: selTec.options[selTec.selectedIndex].text, tecnicoId: selTec.value,
                     loja: lojaAtual, status: 'aberto', data: new Date().toLocaleString('pt-BR'),
-                    telefone2: extra('telefone2OS'), endereco: extra('enderecoOS'), bairro: extra('bairroOS'), cidade: extra('cidadeOS'), uf: extra('ufOS').toUpperCase(),
-                    marca: extra('marcaOS'), operadora: extra('operadoraOS'), acessorios: extra('acessoriosOS'), servico: extra('servicoOS') || 'Orçamento', valor
+                    operadora: extra('operadoraOS'), acessorios: extra('acessoriosOS'), servico: extra('servicoOS') || 'Orçamento', valor
                 });
-                logAcao('Criou ordem de serviço', `OS-${String(id).slice(-6)} · ${nome} · ${modelo}`);
-                ['nomeClienteOS', 'cpfOS', 'telefoneOS', 'cepOS', 'modeloOS', 'defeito', 'avarias', 'telefone2OS', 'enderecoOS', 'bairroOS', 'marcaOS', 'operadoraOS', 'acessoriosOS', 'servicoOS', 'valorOS']
+                logAcao('Criou ordem de serviço', `${numeroOS} · ${nome} · ${[marca, modelo].filter(Boolean).join(' ')}`);
+                ['nomeClienteOS', 'cpfOS', 'telefoneOS', 'modeloOS', 'defeito', 'avarias', 'marcaOS', 'operadoraOS', 'acessoriosOS', 'servicoOS', 'valorOS']
                     .forEach(i => { const el = document.getElementById(i); if (el) el.value = ''; });
+                sincronizarChipsOS('marcaOS', 'chipsMarcaOS');
+                sincronizarChipsOS('operadoraOS', 'chipsOperadoraOS');
+                sincronizarChipsAcessoriosOS();
                 // logo depois de criar: oferece imprimir as duas vias para o cliente assinar
                 if (imprimirJa) { imprimirOS(String(id)); return; } // "Criar e imprimir": já abre a impressão
-                confirmar('OS criada', `<strong>OS-${String(id).slice(-6)}</strong> criada. Imprimir as duas vias para o cliente assinar?`, 'Imprimir 2 vias', false, 'Agora não')
+                confirmar('OS criada', `<strong>${esc(numeroOS)}</strong> criada. Imprimir as duas vias para o cliente assinar?`, 'Imprimir 2 vias', false, 'Agora não')
                     .then(sim => { if (sim) imprimirOS(String(id)); });
             });
         }
@@ -10544,17 +10702,32 @@
                 const pecas = Object.values(cachePedidos).filter(p => p.osId === key)
                     .map(p => `<br><small class="muted">${esc(p.modelo)} · ${p.status === 'recebido' ? 'já chegou' : 'a caminho'}</small>`).join('');
                 const opcoes = STATUS_OS.map(s => `<option value="${s.v}" class="st-${s.v}"${c.status === s.v ? ' selected' : ''}>${s.rotulo}</option>`).join('');
+                const aparelhoTxt = [c.marca, c.modelo].filter(Boolean).join(' ');
+                const btnWhats = c.status === 'pronto'
+                    ? ` <button type="button" class="btn-cobrar" onclick="avisarProntoOS('${key}')">${ICONE_WHATS}Avisar no WhatsApp</button>`
+                    : '';
                 return `<tr class="linha-st st-${esc(c.status)}">
                     <td>${esc(c.numeroOS)}</td>
-                    <td>${esc(c.nome)}<br><small class="muted">${esc(c.telefone || '')} · CPF ${esc(c.cpf || '-')} · CEP ${esc(c.cep || '-')}</small></td>
-                    <td>${esc(c.modelo)}</td>
+                    <td>${esc(c.nome)}<br><small class="muted">${esc(c.telefone || '-')}${c.cpf ? ' · CPF ' + esc(c.cpf) : ''}</small></td>
+                    <td>${esc(aparelhoTxt || c.modelo)}</td>
                     <td>${esc(c.defeito)}<br><small class="muted">Avarias: ${esc(c.avarias || '-')}</small>${pecas}</td>
                     <td>${esc(c.tecnico || '-')}</td>
                     <td>${lojaBadge(c.loja)}</td>
                     <td><select class="status-caixa st-${esc(c.status)}" aria-label="Status da OS ${esc(c.numeroOS)}" onchange="mudarStatusOS('${key}', this.value)">${opcoes}</select></td>
-                    <td><button type="button" onclick="imprimirOS('${key}')">Imprimir</button> <button type="button" onclick="pedirPecaParaOS('${key}')">Pedir peça</button></td>
+                    <td><button type="button" onclick="imprimirOS('${key}')">Imprimir</button> <button type="button" onclick="pedirPecaParaOS('${key}')">Pedir peça</button>${btnWhats}</td>
                 </tr>`;
             }).join('');
+        }
+
+        function avisarProntoOS(key) {
+            const c = cacheConsertos[key];
+            if (!c) return;
+            const tel = telWhats(c.telefone);
+            if (!tel) return avisar('Este cliente não tem telefone válido para WhatsApp.');
+            const aparelho = [c.marca, c.modelo].filter(Boolean).join(' ').trim() || 'seu aparelho';
+            const msg = `Olá, ${c.nome}! Passando para avisar que o seu ${aparelho} já está pronto para retirada na Calvin Cell.`;
+            window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+            logAcao('Avisou cliente de OS pronta', `${c.nome} · ${aparelho}`);
         }
 
         function mudarStatusOS(key, status) {
@@ -10677,28 +10850,36 @@
             const quando = `Entrada: ${esc(dia || '')}${hora ? ' às ' + esc(hora.slice(0, 5)) : ''}`;
             const valor = Number(c.valor) || 0;
             const num = esc(c.numeroOS || '');
+            const aparelho = [c.marca, c.modelo].filter(Boolean).join(' ').trim();
             const html = `<div class="io-folha">
-                <div class="io-cab">${LOGO_OS()}<div class="io-loja">${LOJA_OS_IMPRESSA}</div></div>
-                <div class="io-osl"><b>Ordem de serviço ${num}</b><span>${quando}</span></div>
-                <div class="io-campos">
-                    ${campo('Cliente', c.nome, 4)}${campo('CPF/CNPJ', c.cpf, 2)}
-                    ${campo('Endereço', c.endereco, 3)}${campo('Bairro', c.bairro, 2)}${campo('UF', c.uf, 1)}
-                    ${campo('Cidade', c.cidade, 2)}${campo('CEP', c.cep, 2)}${campo('Telefone', c.telefone, 2)}
-                    ${campo('Telefone 2', c.telefone2, 2)}${campo('Modelo', c.modelo, 2)}${campo('Marca', c.marca, 1)}${campo('Operadora', c.operadora, 1)}
-                    ${campo('Detalhes/observações', c.avarias, 6)}${campo('Acessórios', c.acessorios, 6)}
-                    ${campo('Defeito/reclamação', c.defeito, 4)}${campo('Técnico/responsável', c.tecnico, 2)}
+                <div class="io-via io-via-loja">
+                    <div class="io-cab">${LOGO_OS()}<div class="io-loja">${LOJA_OS_IMPRESSA}</div></div>
+                    <div class="io-osl"><b>OS ${num} · Via da loja</b><span>${quando}</span></div>
+                    <div class="io-campos">
+                        ${campo('Cliente', c.nome, 3)}${campo('Contato', c.telefone, 3)}
+                        ${campo('CPF', c.cpf || '—', 2)}${campo('Marca', c.marca || '—', 2)}${campo('Modelo', c.modelo, 2)}
+                        ${campo('Operadora', c.operadora || '—', 2)}${campo('Técnico', c.tecnico, 2)}${campo('Acessórios', c.acessorios || 'Nenhum', 2)}
+                        ${campo('Defeito relatado', c.defeito, 6)}
+                        ${campo('Avarias pré-existentes', c.avarias || 'Nenhuma informada', 6)}
+                    </div>
+                    <table class="io-serv"><thead><tr><th>Serviço / mão de obra</th><th class="n">Valor</th></tr></thead>
+                        <tbody><tr><td>${v(c.servico || 'Orçamento')}</td><td class="n io-val">${brl(valor)}</td></tr></tbody></table>
+                    <div class="io-cond"><b>Condições:</b> Declaro ser proprietário ou possuidor legítimo do aparelho acima e estar de acordo com o estado e observações anotadas.</div>
+                    <div class="io-ass"><span>Assinatura do cliente</span><span>Atendente · Cal Cell</span></div>
                 </div>
-                <table class="io-serv"><thead><tr><th>It.</th><th>Serviços / mão de obra</th><th class="n">Qtd</th><th class="n">Vr. un.</th><th class="n">Vr. total</th></tr></thead>
-                    <tbody><tr><td>1</td><td>${v(c.servico || 'Orçamento')}</td><td class="n">1,00</td><td class="n">${brl(valor)}</td><td class="n">${brl(valor)}</td></tr></tbody>
-                    <tfoot><tr><td colspan="4" class="n">Total</td><td class="n io-val">${brl(valor)}</td></tr></tfoot></table>
-                <div class="io-cond"><b>Condições de execução.</b> Declaro que sou o proprietário ou possuidor legítimo do aparelho descrito nesta ordem, de origem lícita, que as informações prestadas são verdadeiras e que estou de acordo com o estado do aparelho e as observações anotadas acima.</div>
-                ${GARANTIA_OS}
-                <div class="io-ass"><span>Assinatura do cliente</span><span>Assinatura do atendente · Cal Cell</span></div>
-                <div class="io-corte"></div>
-                <div class="io-cabc">${LOGO_OS()}<div class="io-dir"><b>Via do cliente · ${num}</b><br><span>${quando}</span></div></div>
-                <dl class="io-cli"><dt>Cliente</dt><dd>${v(c.nome)}</dd><dt>Modelo</dt><dd>${v(c.modelo)}</dd><dt>Defeito</dt><dd>${v(c.defeito)}</dd><dt>Valor</dt><dd class="io-val">${brl(valor)}</dd></dl>
-                ${GARANTIA_OS}
-                <div class="io-ass"><span>Assinatura do atendente</span><span>Data: ${esc(dia || '')}</span></div>
+                <div class="io-via io-via-cli">
+                    <div class="io-cabc">${LOGO_OS()}<div class="io-dir"><b>Via do cliente · ${num}</b><br><span>${quando}</span></div></div>
+                    <dl class="io-cli">
+                        <dt>Cliente</dt><dd>${v(c.nome)}</dd>
+                        <dt>Aparelho</dt><dd>${v(aparelho || c.modelo)}</dd>
+                        <dt>Acessórios</dt><dd>${v(c.acessorios || 'Nenhum')}</dd>
+                        <dt>Técnico</dt><dd>${v(c.tecnico || '—')}</dd>
+                        <dt>Defeito</dt><dd>${v(c.defeito)}</dd>
+                        <dt>Valor</dt><dd class="io-val">${brl(valor)}</dd>
+                    </dl>
+                    ${GARANTIA_OS}
+                    <div class="io-ass"><span>Atendente</span><span>Data: ${esc(dia || '')}</span></div>
+                </div>
             </div>`;
             let area = document.getElementById('areaImpressao');
             if (!area) { area = document.createElement('div'); area.id = 'areaImpressao'; document.body.appendChild(area); }
@@ -11149,7 +11330,11 @@
                     : '<option value="" disabled selected>Cadastre em Funcionários</option>';
                 sel.value = atual;
             };
-            preencher('tecnicoOS', lista.filter(([, f]) => f.tipo === 'tecnico' || f.tipo === 'consertador'), 'Técnico responsável');
+            const tecnicosOS = lista.filter(([, f]) => f.tipo === 'tecnico' || f.tipo === 'consertador' || /^jota\b/i.test(String(f.nome || '').trim()));
+            if (!tecnicosOS.some(([, f]) => /^jota\b/i.test(String(f.nome || '').trim()))) {
+                tecnicosOS.push(['jota', { nome: 'Jota', tipo: 'tecnico' }]);
+            }
+            preencher('tecnicoOS', tecnicosOS, 'Técnico responsável');
             preencher('entregadorEntrega', lista.filter(([, f]) => f.tipo === 'entregador'), 'Entregador');
             preencher('entregadorVenda', lista.filter(([, f]) => f.tipo === 'entregador'), 'Entregador');
             if (typeof autoMotorista === 'function') { autoMotorista('entregadorEntrega', 'grupoMotorista'); autoMotorista('entregadorVenda'); }
@@ -12452,7 +12637,7 @@
                 const lj = lojasUser[0];
                 const refCat = db.ref('catalogo_caixa/' + lj);
                 // Não expor o cadastro de funcionários para preencher a OS pessoal.
-                document.getElementById('tecnicoOS').innerHTML = '<option value="pendente">A definir pela equipe</option>';
+                document.getElementById('tecnicoOS').innerHTML = '<option value="jota">Jota</option><option value="pendente">A definir pela equipe</option>';
                 registrarOuvinte(refCat, refCat.on('value', s => {
                     cacheProdutos = s.val() || {};
                     renderListaProdutosVenda();
@@ -12891,7 +13076,7 @@
                 recarregar();
             };
             const temOS = c => [c.numeroOS, c.nome, c.cpf, c.telefone, c.modelo].some(x => semAcento(x).includes(q));
-            if (/^os-?\d/.test(q)) return ir('consertos', 'buscaOS', carregarConsertos);
+            if (/^(os-?\d|\d{4}-\d)/.test(q)) return ir('consertos', 'buscaOS', carregarConsertos);
             if (q && !produtosDaLoja().some(([, p]) => semAcento(p.nome).includes(q))) {
                 if (lojaAtual === '2' && Object.values(cacheFiado).some(c => c.loja === '2' && [c.nome, c.telefone, c.endereco].some(x => semAcento(x).includes(q)))) return ir('fiado', 'buscaFiado', carregarFiado);
                 if (Object.values(cacheConsertos).some(temOS)) return ir('consertos', 'buscaOS', carregarConsertos);
